@@ -1,5 +1,7 @@
-# Your own settings and calibration (copy Settings.example.ini to start)
-Settings.ini
+# Your own settings and calibration (Lethe.ini, IceLightning.ini, ...).
+# Each bot creates its own from <Class>.example.ini on first run.
+/*.ini
+!/*.example.ini
 mydot.bmp
 
 # Copies the bot makes of its pictures and sounds at startup

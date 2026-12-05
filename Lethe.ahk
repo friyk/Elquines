@@ -3,7 +3,7 @@
 ;
 ;  You normally DON'T need to edit this file.
 ;  Click "Settings" in the bot window to change keys, cooldowns,
-;  map positions, etc. They're saved in Settings.ini.
+;  map positions, etc. They're saved in <script name>.ini (e.g. Lethe.ini).
 ;
 ;  File layout:
 ;    1. Startup            - loads settings, builds the window
@@ -23,7 +23,9 @@
 SendMode Input
 CoordMode, Pixel, Client
 
-global SettingsFile := A_ScriptDir "\Settings.ini"
+; Each class keeps its own settings, named after the script:
+; Lethe.ahk / Lethe.exe -> Lethe.ini, IceLightning.ahk -> IceLightning.ini
+global SettingsFile := A_ScriptDir "\" RegExReplace(A_ScriptName, "\.[^.]*$") ".ini"
 global K := {}, HK := {}, CD := {}, Tm := {}, Map := {}, Scr := {}, Chk := {}, Lim := {}
 global Ready := {}
 global meX := 0, meY := 0
@@ -41,8 +43,11 @@ SetWorkingDir %A_ScriptDir%
 FileCreateDir, %A_ScriptDir%\Assets
 ; Pictures/sounds (in the media folder) are packed into the .exe when
 ; compiled, and unpacked into Assets here.
-; Settings.ini is only written if you don't already have one.
-FileInstall, Settings.ini, %A_ScriptDir%\Settings.ini, 0
+; Older setups used one Settings.ini: carry it over once.
+if (!FileExist(SettingsFile) && FileExist(A_ScriptDir "\Settings.ini"))
+    FileCopy, %A_ScriptDir%\Settings.ini, %SettingsFile%
+; First run: start from this class's example settings (never overwrites).
+FileInstall, Lethe.example.ini, %SettingsFile%, 0
 FileInstall, media\meMSEA.png, %A_ScriptDir%\Assets\me.png, 1
 FileInstall, media\runeMSEA.png, %A_ScriptDir%\Assets\rune.png, 1
 FileInstall, media\violetta.png, %A_ScriptDir%\Assets\violetta.png, 1
@@ -59,10 +64,10 @@ global AHI := new ManualColdIntervention()
 
 Hotkey, % HK.start, StartBot, T1 UseErrorLevel
 if ErrorLevel
-    MsgBox, 48, Settings problem, % "Start hotkey """ HK.start """ in Settings.ini isn't valid."
+    MsgBox, 48, Settings problem, % "Start hotkey """ HK.start """ in the settings file isn't valid."
 Hotkey, % HK.pause, TogglePause, T1 UseErrorLevel
 if ErrorLevel
-    MsgBox, 48, Settings problem, % "Pause hotkey """ HK.pause """ in Settings.ini isn't valid."
+    MsgBox, 48, Settings problem, % "Pause hotkey """ HK.pause """ in the settings file isn't valid."
 ; Also catch Pause while the bot is holding Shift.
 Hotkey, % "+" HK.pause, TogglePause, T1 UseErrorLevel
 
@@ -853,7 +858,7 @@ LoadSettings() {
         if (keyName != "" && !GetKeySC(keyName))
             bad .= name " = " keyName "`n"
     if (bad != "") {
-        MsgBox, 16, Settings problem, % "These keys in Settings.ini aren't recognised:`n`n" bad
+        MsgBox, 16, Settings problem, % "These keys in the settings file aren't recognised:`n`n" bad
             . "`nOpen Settings and use the Set button to pick them again."
         OpenSettingsGui()
     }
@@ -1054,7 +1059,7 @@ CaptureKey() {
     return ""
 }
 
-; Check every box, then write them all to Settings.ini.
+; Check every box, then write them all to the settings file.
 SaveSettingsGui() {
     fields := SettingsFields()
     errors := "", values := {}
@@ -1108,7 +1113,7 @@ SaveSettingsGui() {
     if (failed) {
         MsgBox, 16, Couldn't save, % "Couldn't write " failed " setting(s) to:`n" SettingsFile
             . "`n`nThe file may be read-only, or the folder protected (like Program Files). "
-            . "Right-click Settings.ini > Properties > untick Read-only, or move the bot folder "
+            . "Right-click the .ini file > Properties > untick Read-only, or move the bot folder "
             . "somewhere like C:\Elquines. Nothing was reloaded."
         return false
     }

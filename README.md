@@ -8,12 +8,17 @@ Keys are sent through the Interception keyboard driver.
 
 ## Classes
 
-| Class | Script | Status |
-|---|---|---|
-| Lethe | `Lethe.ahk` | Ready |
+| Class | Script | Settings file | Status |
+|---|---|---|---|
+| Lethe | `Lethe.ahk` | `Lethe.ini` | Ready |
+| Ice/Lightning | `IceLightning.ahk` | `IceLightning.ini` | Ready |
 
-More classes will be added, each as its own `<Class>.ahk` sharing the same folder, driver
-files and setup. The rest of this README describes the **Lethe** bot.
+All classes share the same folder, driver files, pictures and setup. Each one keeps its **own
+settings file**, named after the script, so you can calibrate them separately. More classes
+will be added the same way, as `<Class>.ahk`.
+
+Most of this README applies to every class. Lethe is used for the examples; see
+[Ice/Lightning](#icelightning) for what's different there.
 
 > **Warning:** Using a bot breaks MapleStory's Terms of Service. Accounts that use it can be
 > banned. The Interception driver does **not** make it undetectable. Use at your own risk.
@@ -29,6 +34,7 @@ files and setup. The rest of this README describes the **Lethe** bot.
 - [Installation](#installation)
 - [Calibration](#calibration)
 - [What one lap does](#what-one-lap-does)
+- [Ice/Lightning](#icelightning)
 - [Controls](#controls)
 - [Alarms](#alarms)
 - [Settings reference](#settings-reference)
@@ -76,7 +82,7 @@ files and setup. The rest of this README describes the **Lethe** bot.
 - Live "Your dot" readout that says what the bot would do from where you stand.
 - **F10 / F11** in-game tests: one jump up / one drop down, showing Y before and after.
 - Checks values before saving, and shows "(not saved yet)" when you've changed something.
-- Everything is stored in `Settings.ini`, so changes don't need recompiling.
+- Everything is stored in the class's own `.ini` file, so changes don't need recompiling.
 
 ---
 
@@ -93,8 +99,10 @@ files and setup. The rest of this README describes the **Lethe** bot.
 
 ```
 Elquines/
-├─ Lethe.ahk              the Lethe bot
-├─ Settings.example.ini   default settings (copy to Settings.ini)
+├─ Lethe.ahk                  the Lethe bot
+├─ IceLightning.ahk           the Ice/Lightning bot
+├─ Lethe.example.ini          default Lethe settings
+├─ IceLightning.example.ini   default Ice/Lightning settings
 ├─ Monitor.exe            finds your keyboard's ID
 ├─ README.md
 ├─ Assets/Lib/            Interception wrapper DLLs (needed)
@@ -116,8 +124,9 @@ Elquines/
 Not in the repo:
 - `DSFx64Runtime.msi`, a Microsoft runtime the driver sometimes needs. Get it from Microsoft,
   or from whoever gave you the bot, and put it in `setup/`.
-- Created when you use the bot: `Settings.ini` (your settings), `mydot.bmp` (your dot, from F9),
-  and copies of the pictures in `Assets/`.
+- Created when you use a bot: `Lethe.ini` / `IceLightning.ini` (your settings, made from the
+  example on first run), `mydot.bmp` (your dot, from F9, shared by all classes), and copies of
+  the pictures in `Assets/`.
 
 ---
 
@@ -125,14 +134,14 @@ Not in the repo:
 
 1. Download the folder and put it somewhere you can write to, e.g. `C:\Elquines`.
    Any folder name works; avoid `Program Files`.
-2. Copy `Settings.example.ini` to `Settings.ini`.
-3. Install **AutoHotkey v1.1**.
-4. Right-click `setup\Unblocker.ps1` → **Run with PowerShell**.
-5. Right-click `setup\Interception\command line installer\Install.bat` → **Run as administrator**.
+2. Install **AutoHotkey v1.1**.
+3. Right-click `setup\Unblocker.ps1` → **Run with PowerShell**.
+4. Right-click `setup\Interception\command line installer\Install.bat` → **Run as administrator**.
    If it fails, install `DSFx64Runtime.msi` first and try again. **Reboot.**
-6. Run `Monitor.exe`, tick each keyboard, press a few keys, and note the **ID** that shows
+5. Run `Monitor.exe`, tick each keyboard, press a few keys, and note the **ID** that shows
    them. Close Monitor.
-7. Double-click `Lethe.ahk`. In the small window, pick your keyboard ID (1–10).
+6. Double-click your class's script (`Lethe.ahk` or `IceLightning.ahk`). On first run it
+   creates its settings file from the example. In the small window, pick your keyboard ID (1–10).
 
 ---
 
@@ -188,6 +197,37 @@ Q / W / A / S are used whenever they're off cooldown.
 
 ---
 
+## Ice/Lightning
+
+`IceLightning.ahk` uses the same window, Settings, calibration tools, alarms and controls as
+Lethe. What's different:
+
+**Default keys** (change them on the Keys tab):
+
+| Key | Skill | Used |
+|---|---|---|
+| Q | Main attack | Every step |
+| R | Orb | While walking, every 5 s |
+| W | Thunder | From the bottom floor at the Thunder spot |
+| A / D | Snow / Spear | At the left skill spot |
+| PgDn | Shower | From the upper platform at the Shower spot |
+| F | Ice Age | From the platform on the way back |
+| B | Origin | At the start of a lap, when ready |
+| 9 | Janus | At the 3 summon spots (Summons tab) |
+| 4 / 5 | Infinity / Infinity 2 | Taking turns, on a timer |
+| 2 / 1 | Spider / Seren | On a timer |
+| T | Blizzard | On a timer |
+| , and Z | Pet food, random anti-idle key | On a timer |
+
+**Extra Map tab spots:** Spear / Snow spot, Thunder spot, Shower spot and Ice Age spot. Stand
+at each and press **Here**.
+
+**One lap:** Origin → walk to the left end → Janus 1 → Spear and Snow → Thunder from the
+bottom floor → Janus 2 → Shower from the platform → right end → Janus 3 → Ice Age on the way
+back → lap end. Each skill only runs when it's off cooldown; buffs run on their own timers.
+
+---
+
 ## Controls
 
 | Key / button | Action |
@@ -235,26 +275,34 @@ The "minimap" area is the top-left corner of the game window, 400 × 300 by defa
 | **Advanced** | Key timing, attack while climbing, screen and minimap search area, dot match looseness, alarm timings, safety limits |
 
 Hover over any setting in the window for a one-line explanation. All values live in
-`Settings.ini`, which you can also edit in Notepad (then press Reload).
+the class's settings file (`Lethe.ini`, `IceLightning.ini`), which you can also edit in
+Notepad (then press Reload).
 
 ---
 
 ## Making an .exe
 
-When it runs the way you want: right-click `Lethe.ahk` → **Compile Script** (or use Ahk2Exe
-with the **v1.1 U64** base file). The `media` folder and `Settings.ini` must be next to
-`Lethe.ahk` while compiling, because they're packed into the .exe.
+When it runs the way you want: right-click the class's script (e.g. `Lethe.ahk`) →
+**Compile Script** (or use Ahk2Exe with the **v1.1 U64** base file). The `media` folder and
+the class's `.example.ini` must be next to the script while compiling, because they're packed
+into the .exe.
 
-Keep `Lethe.exe` in the same folder: it needs `Assets/Lib` and `Settings.ini` next to it.
-It never overwrites an existing `Settings.ini`.
+Keep the .exe (e.g. `Lethe.exe`) in the same folder: it needs `Assets/Lib` next to it, and it
+uses the same settings file as the script (`Lethe.ini`). It never overwrites existing settings.
 
 ---
 
 ## Updating
 
-Replace **only `Lethe.ahk`** (or `Lethe.exe`). Keep your own `Settings.ini` and `mydot.bmp`;
+Replace **only the class's script** (e.g. `Lethe.ahk` or `Lethe.exe`). Keep your own
+settings file (`Lethe.ini`, `IceLightning.ini`) and `mydot.bmp`;
 they hold your calibration. New settings fall back to sensible defaults if they're missing
 from your file.
+
+Coming from an older version that used one `Settings.ini`? Nothing to do: the first time a bot
+starts without its own `.ini`, it copies `Settings.ini` to `Lethe.ini` / `IceLightning.ini`.
+If you run both classes from one folder, check each class's settings afterwards, since both
+start from that same file.
 
 ---
 
@@ -266,7 +314,7 @@ from your file.
 | Dot found at "looseness 45+" | Check it's really you: Y should change when you change floors. If not, *Forget my dot*, then F9. |
 | Never goes up or down / STUCK | Set **Top floor Y** and **Bottom floor Y** with Here, then **Save & Reload**. |
 | F10 / F11 don't move you | Check Up / Down / Teleport keys, or set Advanced → *Quick tap hold* to 30–50. |
-| Hotkeys do nothing while the game is focused | Run `Lethe.ahk` / `Lethe.exe` **as administrator**. |
+| Hotkeys do nothing while the game is focused | Run the bot (e.g. `Lethe.ahk` / `Lethe.exe`) **as administrator**. |
 | "failed to load" / "check failed" at start | Run `setup\Unblocker.ps1` (as admin), and check `Assets/Lib` is next to the script. |
 | Changes don't take effect | Press **Save & Reload**. The dot box shows "(not saved yet)" if you forgot. |
 | Bot pauses by itself | The light-blue minimap marker alarm. The notification says why; set *Pause on minimap marker* to 0 to only sound the alarm. |
