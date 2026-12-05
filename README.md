@@ -1,9 +1,19 @@
-# ulc1 — Lethe bot for Suffocating Cave 4
+# Elquines
 
-An AutoHotkey v1.1 bot for MapleStory SEA that farms **Suffocating Cave 4** with a **Lethe**.
-It reads your position from the minimap, runs a fixed lap across the map's floors, uses
-skills on their cooldowns, places Sol Janus at set spots, and sounds alarms for runes and
-Violetta. Keys are sent through the Interception keyboard driver.
+AutoHotkey v1.1 farming bots for MapleStory SEA, one script per class.
+Each bot reads your position from the minimap, runs a lap across the map's floors, uses
+skills on their cooldowns, places summons at set spots, and sounds alarms for runes and
+Violetta. It isn't tied to one map: you calibrate the positions for whichever map you farm.
+Keys are sent through the Interception keyboard driver.
+
+## Classes
+
+| Class | Script | Status |
+|---|---|---|
+| Lethe | `Lethe.ahk` | Ready |
+
+More classes will be added, each as its own `<Class>.ahk` sharing the same folder, driver
+files and setup. The rest of this README describes the **Lethe** bot.
 
 > **Warning:** Using a bot breaks MapleStory's Terms of Service. Accounts that use it can be
 > banned. The Interception driver does **not** make it undetectable. Use at your own risk.
@@ -12,6 +22,7 @@ Violetta. Keys are sent through the Interception keyboard driver.
 
 ## Contents
 
+- [Classes](#classes)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Files](#files)
@@ -33,8 +44,9 @@ Violetta. Keys are sent through the Interception keyboard driver.
 **Movement**
 - Finds your character by its **yellow minimap dot**, with automatic match loosening and an
   **F9 "teach my dot"** tool if your minimap looks different.
-- Walks a fixed lap: across the top, **down the middle column to the bottom floor**, and back
-  up, using Teleport (Shift) to move and change floors.
+- Walks a lap you set up per map: across the top, **down a drop column to the bottom floor**,
+  and back up, using Teleport (Shift) to move and change floors. Works on maps with several
+  floors you can teleport between.
 - **Attacks between teleports** when climbing or dropping, so a held arrow key never blocks
   skills.
 - Floors set by standing on them (**Top floor Y / Bottom floor Y**). The order doesn't matter,
@@ -80,8 +92,8 @@ Violetta. Keys are sent through the Interception keyboard driver.
 ## Files
 
 ```
-ulc1/
-├─ ulc1.ahk               the bot
+Elquines/
+├─ Lethe.ahk              the Lethe bot
 ├─ Settings.example.ini   default settings (copy to Settings.ini)
 ├─ Monitor.exe            finds your keyboard's ID
 ├─ README.md
@@ -111,7 +123,7 @@ Not in the repo:
 
 ## Installation
 
-1. Download the folder and put it somewhere you can write to, e.g. `C:\ulc1`.
+1. Download the folder and put it somewhere you can write to, e.g. `C:\Elquines`.
    Any folder name works; avoid `Program Files`.
 2. Copy `Settings.example.ini` to `Settings.ini`.
 3. Install **AutoHotkey v1.1**.
@@ -120,7 +132,7 @@ Not in the repo:
    If it fails, install `DSFx64Runtime.msi` first and try again. **Reboot.**
 6. Run `Monitor.exe`, tick each keyboard, press a few keys, and note the **ID** that shows
    them. Close Monitor.
-7. Double-click `ulc1.ahk`. In the small window, pick your keyboard ID (1–10).
+7. Double-click `Lethe.ahk`. In the small window, pick your keyboard ID (1–10).
 
 ---
 
@@ -229,18 +241,18 @@ Hover over any setting in the window for a one-line explanation. All values live
 
 ## Making an .exe
 
-When it runs the way you want: right-click `ulc1.ahk` → **Compile Script** (or use Ahk2Exe
+When it runs the way you want: right-click `Lethe.ahk` → **Compile Script** (or use Ahk2Exe
 with the **v1.1 U64** base file). The `media` folder and `Settings.ini` must be next to
-`ulc1.ahk` while compiling, because they're packed into the .exe.
+`Lethe.ahk` while compiling, because they're packed into the .exe.
 
-Keep `ulc1.exe` in the same folder: it needs `Assets/Lib` and `Settings.ini` next to it.
+Keep `Lethe.exe` in the same folder: it needs `Assets/Lib` and `Settings.ini` next to it.
 It never overwrites an existing `Settings.ini`.
 
 ---
 
 ## Updating
 
-Replace **only `ulc1.ahk`** (or `ulc1.exe`). Keep your own `Settings.ini` and `mydot.bmp`;
+Replace **only `Lethe.ahk`** (or `Lethe.exe`). Keep your own `Settings.ini` and `mydot.bmp`;
 they hold your calibration. New settings fall back to sensible defaults if they're missing
 from your file.
 
@@ -254,7 +266,7 @@ from your file.
 | Dot found at "looseness 45+" | Check it's really you: Y should change when you change floors. If not, *Forget my dot*, then F9. |
 | Never goes up or down / STUCK | Set **Top floor Y** and **Bottom floor Y** with Here, then **Save & Reload**. |
 | F10 / F11 don't move you | Check Up / Down / Teleport keys, or set Advanced → *Quick tap hold* to 30–50. |
-| Hotkeys do nothing while the game is focused | Run `ulc1.ahk` / `ulc1.exe` **as administrator**. |
+| Hotkeys do nothing while the game is focused | Run `Lethe.ahk` / `Lethe.exe` **as administrator**. |
 | "failed to load" / "check failed" at start | Run `setup\Unblocker.ps1` (as admin), and check `Assets/Lib` is next to the script. |
 | Changes don't take effect | Press **Save & Reload**. The dot box shows "(not saved yet)" if you forgot. |
 | Bot pauses by itself | The light-blue minimap marker alarm. The notification says why; set *Pause on minimap marker* to 0 to only sound the alarm. |
@@ -267,4 +279,4 @@ from your file.
 - [AutoHotInterception](https://github.com/evilC/AutoHotInterception) by evilC: the
   `ManualColdIntervention.dll` wrapper and `Monitor.exe` are renamed builds of it (MIT licence).
 - [Interception](https://github.com/oblitum/Interception) by Francisco Lopes: the keyboard
-  driver and `intervention.dll` (see `Interception/licenses`).
+  driver and `intervention.dll` (see `setup/Interception/licenses`).

@@ -1,5 +1,5 @@
 ; =====================================================================
-;  ulc1 - Lethe bot for Suffocating Cave 4  (AutoHotkey v1.1)
+;  Elquines - Lethe bot  (AutoHotkey v1.1)
 ;
 ;  You normally DON'T need to edit this file.
 ;  Click "Settings" in the bot window to change keys, cooldowns,
@@ -94,7 +94,7 @@ Gui, Add, Radio, x140 y180 gOnExpTimer vExp30 Checked, 30m
 Gui, Add, Checkbox, x65 y210 gOnAlarmToggle vAlarmBox Checked, Alarm
 Gui, Add, Text, x57 y240 c0000A0, MapleSEA
 GuiControl,, Kb%hid%, 1
-Gui, Show, x25 y600 w210 h270 NoActivate, % "SC4 - " Opt.className
+Gui, Show, x25 y600 w210 h270 NoActivate, % "Elquines - " Opt.className
 
 Gosub, OnAlarmToggle
 CheckPopups()
@@ -666,7 +666,7 @@ FieldTable() {
     (LTrim
     General|||Bot|head
     General|General|KeyboardID|Keyboard ID|num|2|||Which keyboard the bot types with (1-10). Find it with Monitor.exe.
-    General|General|ClassName|Class / character|text|ulc1|Opt|className|A name for this setup. Shown in the bot window title.
+    General|General|ClassName|Class / character|text|Lethe|Opt|className|A name for this setup. Shown in the bot window title.
     General|||Your control keys|head
     General|Hotkeys|Start|Start bot|key|F7|HK|start|The key YOU press to start the bot.
     General|Hotkeys|Pause|Pause / resume|key|F8|HK|pause|The key YOU press to pause or resume the bot.
@@ -1109,7 +1109,7 @@ SaveSettingsGui() {
         MsgBox, 16, Couldn't save, % "Couldn't write " failed " setting(s) to:`n" SettingsFile
             . "`n`nThe file may be read-only, or the folder protected (like Program Files). "
             . "Right-click Settings.ini > Properties > untick Read-only, or move the bot folder "
-            . "somewhere like C:\SC4Bot. Nothing was reloaded."
+            . "somewhere like C:\Elquines. Nothing was reloaded."
         return false
     }
     return true

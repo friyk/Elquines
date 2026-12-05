@@ -6,8 +6,9 @@ mydot.bmp
 /Assets/*.png
 /Assets/*.mp3
 
-# Compiled bot - share it as a Release download instead
-ulc1.exe
+# Compiled bots (Lethe.exe, ...) - share them as Release downloads instead
+/*.exe
+!/Monitor.exe
 
 # Microsoft runtime - not ours to redistribute; keep it locally in setup/
 setup/DSFx64Runtime.msi
