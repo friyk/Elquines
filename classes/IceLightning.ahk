@@ -21,8 +21,8 @@ IceLightning_Info() {
     (LTrim
     Keys|Keys|Orb|Orb|okey|r|K|Orb|Cast while walking, whenever its cooldown is ready.
     Keys|Keys|Thunder|Thunder|okey|w|K|Thunder|Cast from the bottom floor at the Thunder spot.
-    Keys|Keys|Snow|Snow|okey|a|K|Snow|Cast at the skill spot on the left.
-    Keys|Keys|Spear|Spear|okey|d|K|Spear|Cast at the skill spot on the left.
+    Keys|Keys|Snow|Snow|okey|a|K|Snow|Cast at the summon / Snow spot on the left.
+    Keys|Keys|Spear|Elquines / Thunder Sphere|okey|d|K|Spear|Summons (Elquines, Thunder Sphere), cast at the summon / Snow spot on the left.
     Keys|Keys|Shower|Shower|okey|PgDn|K|Shower|Cast from the upper platform at the Shower spot.
     Keys|Keys|IceAge|Ice Age|okey|f|K|IceAge|Cast from the platform on the way back.
     Keys|Keys|Blizzard|Blizzard|okey|t|K|Blizzard|Cast on its own timer, wherever you are.
@@ -30,8 +30,6 @@ IceLightning_Info() {
     keys2 =
     (LTrim
     Keys|||Buffs|head
-    Keys|Keys|Infinity|Infinity|okey|4|K|Infinity|Infinity and Infinity 2 take turns.
-    Keys|Keys|Infinity2|Infinity 2|okey|5|K|Infinity2|Infinity and Infinity 2 take turns.
     Keys|Keys|Spider|Spider|okey|2|K|Spider|Spider, then Seren, then Spider again.
     Keys|Keys|Seren|Seren|okey|1|K|Seren|Spider, then Seren, then Spider again.
     )
@@ -40,7 +38,7 @@ IceLightning_Info() {
     Cooldowns|Cooldowns|Orb|Orb|sec|5|CD|orb|Seconds before Orb is used again.
     Cooldowns|Cooldowns|Thunder|Thunder|sec|38|CD|thunder|Seconds before Thunder is used again.
     Cooldowns|Cooldowns|Snow|Snow|sec|114|CD|snow|Seconds before Snow is used again.
-    Cooldowns|Cooldowns|Spear|Spear|sec|30|CD|spear|Seconds before Spear is used again.
+    Cooldowns|Cooldowns|Spear|Elquines / Thunder Sphere|sec|30|CD|spear|Seconds before the D summons (Elquines, Thunder Sphere) are cast again.
     Cooldowns|Cooldowns|Shower|Shower|sec|57|CD|shower|Seconds before Shower is used again.
     Cooldowns|Cooldowns|IceAge|Ice Age|sec|57|CD|iceage|Seconds before Ice Age is used again.
     Cooldowns|Cooldowns|Blizzard|Blizzard|sec|30|CD|blizzard|Blizzard is cast this often.
@@ -48,13 +46,12 @@ IceLightning_Info() {
     cd2 =
     (LTrim
     Cooldowns|||Buffs|head
-    Cooldowns|Cooldowns|Infinity|Infinity gap|sec|128|CD|infinity|Time between Infinity and Infinity 2 (they take turns).
     Cooldowns|Cooldowns|SpiderToSeren|Spider to Seren|sec|50|CD|spiderToSeren|After Spider, wait this long, then Seren.
     Cooldowns|Cooldowns|SerenToSpider|Seren to Spider|sec|190|CD|serenToSpider|After Seren, wait this long, then Spider.
     )
     mapRows =
     (LTrim
-    Map|Map|SkillSpotX|Spear / Snow spot|posx|48|Map|skillSpotX|Where Spear and Snow are cast.
+    Map|Map|SkillSpotX|Summon / Snow spot|posx|48|Map|skillSpotX|Where the D summons (Elquines, Thunder Sphere) and Snow are cast.
     Map|Map|ShowerSpotX|Shower spot|posx|120|Map|showerSpotX|Where Shower is cast (from the upper platform).
     Map|Map|IceAgeSpotX|Ice Age spot|posx|150|Map|iceAgeSpotX|Where Ice Age is cast on the way back.
     )
@@ -71,7 +68,6 @@ IceLightning_Info() {
 
 ; Before Origin at start: start the buff timers and arm the class skills.
 IceLightning_BeforeStart() {
-    Infinity()
     Spider()
     for skill, keyName in {thunder: "Thunder", snow: "Snow", spear: "Spear", shower: "Shower", iceage: "IceAge"}
         Ready[skill] := (K[keyName] != "")
@@ -96,7 +92,7 @@ IceLightning_Run() {
             janusSpot2 := true
         }
 
-        ; --- Spear and Snow at the left skill spot ---
+        ; --- D summons (Elquines, Thunder Sphere) and Snow at the left spot ---
         if (Ready.spear) {
             WalkRightTo(Map.skillSpotX, false, Lim.walk)
             Cast(K.Spear, 3, Tm.skillMin, Tm.skillMax)
@@ -184,14 +180,6 @@ BuffCast(key, waitAfter := 500) {
     Sleep % waitAfter
 }
 
-Infinity() {
-    BuffCast(K.Infinity)
-    SetTimer, Infinity2, % -CD.infinity
-}
-Infinity2() {
-    BuffCast(K.Infinity2, 1000)
-    SetTimer, Infinity, % -CD.infinity
-}
 Spider() {
     BuffCast(K.Spider)
     SetTimer, Seren, % -CD.spiderToSeren

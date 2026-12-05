@@ -45,6 +45,7 @@ global lastDotX := "", lastDotY := "", DotStateHwnd := 0, OnTopHwnd := 0, TestHw
 global dotTolNow := "", botPaused := false, botRunning := false, testingMove := false
 global Opt := {}, Extra := []
 global lastPlacement := "", LiveHwnd2 := 0, PlaceHwnd := 0
+global MapEd := {}, MapEdHwnd := 0, LastGameHwnd := 0
 
 ; =====================================================================
 ;  1. STARTUP
@@ -102,8 +103,9 @@ Gui, Font, s10 Bold, Segoe UI
 Gui, Add, Button, xm y+16 w113 h34 gOnStart vStartBtn, % "Start   " HK.start
 Gui, Add, Button, x+4 w113 h34 gOnPause vPauseBtn, % "Pause   " HK.pause
 Gui, Font, s9 Norm, Segoe UI
-Gui, Add, Button, xm y+6 w113 h28 gOnSettings, Settings
-Gui, Add, Button, x+4 w113 h28 gOnReload, Reload
+Gui, Add, Button, xm y+6 w74 h28 gOnSettings, Settings
+Gui, Add, Button, x+4 w74 h28 gOnMap, Map
+Gui, Add, Button, x+4 w74 h28 gOnReload, Reload
 Gui, Add, Checkbox, xm y+14 gOnAlarmToggle vAlarmBox Checked, Alarms
 Gui, Add, Checkbox, xm y+10 gOnExpToggle vExpBox, EXP items
 Gui, Add, DropDownList, x+8 yp-4 w64 gOnExpTimer vExpTimer, 30m||15m
@@ -133,6 +135,10 @@ return
 
 OnSettings:
     OpenSettingsGui()
+return
+
+OnMap:
+    OpenMapEditor()
 return
 
 OnPickKeyboard:
@@ -1164,6 +1170,7 @@ UpdateLiveDot() {
     if WinActive("ahk_id " SetHwnd) || WinActive("ahk_id " MainHwnd)
         return
     WinGet, gameHwnd, ID, A
+    LastGameHwnd := gameHwnd           ; remembered for the map editor
     WinGetTitle, title, ahk_id %gameHwnd%
     VarSetCapacity(rc, 16, 0)
     DllCall("GetClientRect", "Ptr", gameHwnd, "Ptr", &rc)
@@ -1393,6 +1400,244 @@ ShowFieldHelp(wParam, lParam, msg, hwnd) {
     else
         ToolTip
 }
+
+; =====================================================================
+;  7b. MAP EDITOR - a picture of your minimap with draggable lines
+; =====================================================================
+; Opened with the Map button. Shows the minimap area of the game window
+; (Advanced > Minimap area) twice as big, with a line for every position
+; setting of the selected class: vertical lines for X (ends, edges, drop
+; and skill spots), horizontal lines for the floors, and numbered markers
+; for the 3 summon spots. Drag them where you want, then Save.
+
+; The game window: MapleStory.exe, or the last game window the dot was
+; seen in, if the game runs under another name.
+FindGameWindow() {
+    if (h := WinExist("ahk_exe MapleStory.exe"))
+        return h
+    if (h := WinExist("MapleStory"))
+        return h
+    return (LastGameHwnd && WinExist("ahk_id " LastGameHwnd)) ? LastGameHwnd : 0
+}
+
+; Copies the minimap area of the game window off the screen, scale x bigger.
+; Returns a bitmap handle; w / h get the size of the area in game pixels.
+CaptureMinimap(gameHwnd, scale, ByRef w, ByRef h) {
+    VarSetCapacity(pt, 8, 0)
+    DllCall("ClientToScreen", "Ptr", gameHwnd, "Ptr", &pt)
+    sx := NumGet(pt, 0, "Int") + Scr.left, sy := NumGet(pt, 4, "Int") + Scr.top
+    w := Min(Scr.right, Scr.dotRight) - Scr.left, h := Min(Scr.bottom, Scr.dotBottom) - Scr.top
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    hbm := DllCall("CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", w * scale, "Int", h * scale, "Ptr")
+    oldObj := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", hbm, "Ptr")
+    DllCall("SetStretchBltMode", "Ptr", hdcMem, "Int", 3)
+    DllCall("StretchBlt", "Ptr", hdcMem, "Int", 0, "Int", 0, "Int", w * scale, "Int", h * scale
+        , "Ptr", hdcScreen, "Int", sx, "Int", sy, "Int", w, "Int", h, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldObj)
+    DllCall("DeleteDC", "Ptr", hdcMem)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+    return hbm
+}
+
+FindField(sec, key) {
+    for _, f in SettingsFields()
+        if (f.sec = sec && f.key = key)
+            return f
+    return ""
+}
+
+OpenMapEditor() {
+    global MapEdList
+    gameHwnd := FindGameWindow()
+    if (!gameHwnd) {
+        MsgBox, 48, Map editor, % "Couldn't find the MapleStory window. Open the game (Windowed or "
+            . "Borderless), click into it once, then press Map again."
+        return
+    }
+    scale := 2
+    hbm := CaptureMinimap(gameHwnd, scale, w, h)
+    pw := w * scale, ph := h * scale
+
+    Gui, Ed:Destroy
+    MapEd := {scale: scale, w: w, h: h, x0: 12, y0: 12, items: [], byHwnd: {}}
+    Gui, Ed:New, +HwndMapEdHwnd -DPIScale -MinimizeBox, % "Elquines map - " ClassDisplay
+    Gui, Ed:Color, 1F2937
+    Gui, Ed:Font, s9 cE5E7EB, Segoe UI
+    Gui, Ed:Add, Picture, x12 y12 w%pw% h%ph% +0x4000000 +Border hwndhPic
+    MapEd.pic := hPic
+    GuiControl, Ed:, % hPic, % "HBITMAP:" hbm
+
+    lx := 12 + pw + 14, lvh := ph - 150
+    Gui, Ed:Add, Text, x%lx% y12 w270, % "Drag the lines and markers onto the right places, then "
+        . "Save. Vertical = X positions, horizontal = floors, white squares = "
+        . ClassOpt.summonName " spots."
+    Gui, Ed:Add, ListView, x%lx% y+8 w270 h%lvh% -Multi NoSortHdr vMapEdList, Setting|Value
+    LV_ModifyCol(1, 170), LV_ModifyCol(2, 80)
+    Gui, Ed:Add, Button, x%lx% y+10 w270 h32 gMapEdSaveBtn Default, Save
+    Gui, Ed:Add, Button, x%lx% y+6 w132 h28 gMapEdRecapture, New picture (F12)
+    Gui, Ed:Add, Button, x+6 w132 h28 gEdGuiClose, Close
+
+    ; One line per X / floor setting on the Map tab (core + class spots).
+    palette := ["F87171", "FBBF24", "34D399", "60A5FA", "A78BFA", "F472B6", "2DD4BF", "FB923C", "E879F9", "94A3B8"]
+    n := 0
+    for _, f in SettingsFields()
+        if (f.tab = "Map" && (f.type = "posx" || f.type = "posy"))
+            n++, MapEdAddLine(f, (f.type = "posx") ? "x" : "y", palette[Mod(n - 1, palette.Length()) + 1], n)
+    ; One marker per summon spot (its X and Y settings together).
+    Loop 3
+        if ((fx := FindField("Summons", "Janus" A_Index "X")) && (fy := FindField("Summons", "Janus" A_Index "Y")))
+            MapEdAddMarker(A_Index, fx, fy)
+
+    OnMessage(0x201, "MapEdMouseDown")
+    Hotkey, F12, MapEdRecapture, On UseErrorLevel
+    Gui, Ed:Show, % "x" (A_ScreenWidth - (lx + 300) - 30) " y60 AutoSize"
+}
+
+MapEdAddLine(f, kind, color, n) {
+    v := Setting(f.sec, f.key, f.def) + 0
+    it := {f: f, kind: kind, n: n, value: v, unset: (kind = "y" && v <= 0)}
+    if (it.unset)        ; floor not set yet: start it a third / two thirds down
+        it.value := Scr.top + Round(MapEd.h * (f.key = "TopFloorY" ? 0.33 : 0.66))
+    Gui, Ed:Add, Progress, x0 y0 w3 h3 Background%color% hwndhLine
+    Gui, Ed:Font, s8 Bold c%color%, Segoe UI
+    Gui, Ed:Add, Text, x0 y0 +0x100 hwndhLab, % f.label
+    Gui, Ed:Font, s9 Norm cE5E7EB, Segoe UI
+    it.line := hLine, it.lab := hLab
+    MapEdAddRow(it, f.label)
+    MapEdPlace(it)
+}
+
+MapEdAddMarker(n, fx, fy) {
+    vx := Setting(fx.sec, fx.key, fx.def) + 0, vy := Setting(fy.sec, fy.key, fy.def) + 0
+    it := {kind: "pt", n: n, fx: fx, fy: fy, vx: vx, vy: vy, yZero: (vy <= 0)}
+    if (it.yZero) {      ; Y = 0 means "climb to the top floor": show it on the top floor
+        it.vy := Scr.top + 10
+        for _, other in MapEd.items
+            if (other.kind = "y" && other.f.key = "TopFloorY" && !other.unset)
+                it.vy := other.value
+    }
+    Gui, Ed:Add, Progress, x0 y0 w10 h10 BackgroundFFFFFF hwndhLine
+    Gui, Ed:Font, s8 Bold cFFFFFF, Segoe UI
+    Gui, Ed:Add, Text, x0 y0 +0x100 hwndhLab, % n
+    Gui, Ed:Font, s9 Norm cE5E7EB, Segoe UI
+    it.line := hLine, it.lab := hLab
+    MapEdAddRow(it, ClassOpt.summonName " spot " n)
+    MapEdPlace(it)
+}
+
+MapEdAddRow(it, name) {
+    Gui, Ed:Default
+    Gui, Ed:ListView, MapEdList
+    it.row := LV_Add("", name, "")
+    MapEd.items.Push(it)
+    MapEd.byHwnd[it.line + 0] := it, MapEd.byHwnd[it.lab + 0] := it
+}
+
+; Puts an item's line / marker and label where its value says.
+MapEdPlace(it) {
+    s := MapEd.scale, x0 := MapEd.x0, y0 := MapEd.y0
+    if (it.kind = "x") {
+        x := x0 + (it.value - Scr.left) * s
+        GuiControl, Ed:MoveDraw, % it.line, % "x" x - 1 " y" y0 " w3 h" MapEd.h * s
+        GuiControl, Ed:MoveDraw, % it.lab, % "x" x + 4 " y" y0 + 4 + Mod(it.n - 1, 7) * 17
+    } else if (it.kind = "y") {
+        y := y0 + (it.value - Scr.top) * s
+        GuiControl, Ed:MoveDraw, % it.line, % "x" x0 " y" y - 1 " w" MapEd.w * s " h3"
+        GuiControl, Ed:MoveDraw, % it.lab, % "x" x0 + 6 " y" y - 19
+    } else {
+        x := x0 + (it.vx - Scr.left) * s, y := y0 + (it.vy - Scr.top) * s
+        GuiControl, Ed:MoveDraw, % it.line, % "x" x - 5 " y" y - 5 " w10 h10"
+        GuiControl, Ed:MoveDraw, % it.lab, % "x" x + 8 " y" y - 9
+    }
+    Gui, Ed:Default
+    Gui, Ed:ListView, MapEdList
+    if (it.kind = "pt")
+        txt := "X " it.vx ", Y " (it.yZero ? "top" : it.vy)
+    else
+        txt := (it.kind = "y" && it.unset) ? "not set" : it.value
+    LV_Modify(it.row, "Col2", txt)
+}
+
+; Dragging: while the mouse button is held on a line, marker or label,
+; it follows the mouse (lines only along their own direction).
+MapEdMouseDown(wParam, lParam, msg, hwnd) {
+    if (!IsObject(MapEd.byHwnd) || !MapEd.byHwnd.HasKey(hwnd + 0))
+        return
+    it := MapEd.byHwnd[hwnd + 0]
+    CoordMode, Mouse, Client
+    s := MapEd.scale
+    while GetKeyState("LButton", "P") {
+        MouseGetPos, mx, my
+        vx := Scr.left + Round((mx - MapEd.x0) / s), vy := Scr.top + Round((my - MapEd.y0) / s)
+        vx := Max(Scr.left, Min(Scr.left + MapEd.w, vx)), vy := Max(Scr.top, Min(Scr.top + MapEd.h, vy))
+        if (it.kind = "x")
+            it.value := vx
+        else if (it.kind = "y")
+            it.value := vy, it.unset := false
+        else
+            it.vx := vx, it.vy := vy, it.yZero := false
+        MapEdPlace(it)
+        Sleep 20
+    }
+    return 0
+}
+
+MapEdSaveBtn:
+    MapEdSave()
+return
+
+; Writes every line / marker to the class's settings and uses them at once.
+MapEdSave() {
+    topV := 0, bottomV := 0
+    for _, it in MapEd.items {
+        if (it.kind = "pt") {
+            IniWrite, % it.vx, %SettingsFile%, % it.fx.sec, % it.fx.key
+            IniWrite, % (it.yZero ? 0 : it.vy), %SettingsFile%, % it.fy.sec, % it.fy.key
+        } else if !(it.kind = "y" && it.unset) {
+            IniWrite, % it.value, %SettingsFile%, % it.f.sec, % it.f.key
+            if (it.f.key = "TopFloorY")
+                topV := it.value
+            if (it.f.key = "BottomFloorY")
+                bottomV := it.value
+        }
+    }
+    ; Keep the old climb/drop numbers in step, like the Settings window does.
+    if (topV > 0 && bottomV > 0) {
+        FloorLines(topV, bottomV, climbLine, dropLine)
+        IniWrite, %climbLine%, %SettingsFile%, Map, LowerFloorY
+        IniWrite, %dropLine%, %SettingsFile%, Map, UpperFloorY
+    }
+    ; An open Settings window still has the old numbers: close it so it
+    ; can't save them back over these.
+    Gosub, SetGuiClose
+    LoadSettings()
+    ToolTip, Map saved - the bot uses it straight away.
+    SetTimer, ClearGrabTip, -2500
+}
+
+; New picture: from the button, or F12 pressed in the game.
+MapEdRecapture(params*) {
+    if !WinExist("ahk_id " MapEdHwnd)
+        return
+    gameHwnd := WinActive("ahk_id " MapEdHwnd) ? FindGameWindow() : WinExist("A")
+    if (!gameHwnd)
+        return
+    Gui, Ed:Hide                         ; so the editor isn't in the picture
+    Sleep 150
+    hbm := CaptureMinimap(gameHwnd, MapEd.scale, w, h)
+    Gui, Ed:Show, NA
+    GuiControl, Ed:, % MapEd.pic, % "HBITMAP:" hbm
+    for _, it in MapEd.items             ; draw the lines back on top
+        MapEdPlace(it)
+}
+
+EdGuiClose:
+EdGuiEscape:
+    Hotkey, F12, Off, UseErrorLevel
+    Gui, Ed:Destroy
+    MapEd := {}
+return
 
 ; =====================================================================
 ;  8. LIBRARY - Interception wrapper (unchanged from the original

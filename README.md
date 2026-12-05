@@ -56,7 +56,9 @@ Most of this README applies to every class. Lethe is used for the examples; see
 **Main window**
 - Pick the **class** and **keyboard** from dropdowns; the class is remembered.
 - A status tag shows **STOPPED / RUNNING / PAUSED**.
-- Start, Pause, Settings and Reload buttons, with the hotkeys shown on them.
+- Start, Pause, Settings, Map and Reload buttons, with the hotkeys shown on them.
+- **Map editor**: a picture of your minimap with draggable lines for the turn-around points,
+  drop and skill spots, floors and summon spots. Save and the bot uses them straight away.
 
 **Movement**
 - Finds your character by its **yellow minimap dot**, with automatic match loosening and an
@@ -146,8 +148,11 @@ Not in the repo:
 
 ## Installation
 
-1. Download the folder and put it somewhere you can write to, e.g. `C:\Elquines`.
-   Any folder name works; avoid `Program Files`.
+1. Get the files: on GitHub, **Code → Download ZIP** and unzip it, or `git clone` the repo.
+   Put the folder somewhere you can write to, e.g. `C:\Elquines`. Any folder name works;
+   avoid `Program Files`. Already set up elsewhere? Copy your `Lethe.ini` / `IceLightning.ini`
+   (or old `Settings.ini`), `Elquines.ini` and `mydot.bmp` into the new folder to keep your
+   calibration.
 2. Install **AutoHotkey v1.1**.
 3. Right-click `setup\Unblocker.ps1` → **Run with PowerShell**.
 4. Right-click `setup\Interception\command line installer\Install.bat` → **Run as administrator**.
@@ -162,9 +167,27 @@ Not in the repo:
 
 ## Calibration
 
+### Map editor (easiest)
+
+Click **Map** in the main window. It takes a picture of your minimap from the game (2× bigger)
+and draws every position on it:
+
+- **Vertical lines**: left end, left edge, right end, right edge, lap end, drop spot, and the
+  class's own skill spots.
+- **Horizontal lines**: top floor and bottom floor.
+- **White squares**: the 3 summon spots.
+
+Drag each one onto the right place on the picture, then press **Save**: the bot uses the new
+positions straight away, no reload needed. The list on the right shows each value. To retake
+the picture (e.g. after moving the camera or your character), press **F12** in the game or
+**New picture**. MapleStory must be open in Windowed or Borderless mode with the minimap
+visible.
+
+### Settings window
+
 Click **Settings** in the bot window. After changing anything, press **Save & Reload**.
 
-### Map tab
+#### Map tab
 1. Click into the game and come back. **Your dot** should show X and Y.
    - "Not found": in the game, put your mouse on your yellow minimap dot and press **F9**.
 2. Stand on the **top floor**, come back, and press **Here** next to **Top floor Y**.
@@ -174,22 +197,22 @@ Click **Settings** in the bot window. After changing anything, press **Save & Re
 5. Stand at the middle column where it should go down, and press **Here** next to **Drop spot**.
 6. Optional check: in the game, **F10** jumps up once and **F11** drops down once.
 
-### Summons tab
+#### Summons tab
 For each of the 3 Sol Janus spots, stand exactly where it should go and press **Here** next
 to **both** its X and Y.
 
-### Keys tab
+#### Keys tab
 - **Impel** = E, **Origin** = B.
 - **Sol Janus**: press **Set**, then your Sol Janus key. It's "none" until you do, and no
   summons are placed without it.
 - Any key set to `none` isn't used.
 
-### Skills tab
+#### Skills tab
 - **Summons** = R, pressed on start and on resume.
 - **Wait before start keys** = 2 (seconds).
 - **Extra skills**: name, key and cooldown for each.
 
-### Cooldowns tab
+#### Cooldowns tab
 Set **Origin** and **Sol Janus** to their real cooldowns.
 
 ---
@@ -224,20 +247,22 @@ tools, alarms and controls as Lethe. What's different:
 | Q | Main attack | Every step |
 | R | Orb | While walking, every 5 s |
 | W | Thunder | From the bottom floor at the Thunder spot |
-| A / D | Snow / Spear | At the left skill spot |
+| D | Elquines / Thunder Sphere (summons) | At the summon / Snow spot on the left |
+| A | Snow | At the summon / Snow spot on the left |
 | PgDn | Shower | From the upper platform at the Shower spot |
 | F | Ice Age | From the platform on the way back |
 | B | Origin | At the start of a lap, when ready |
 | 9 | Janus | At the 3 summon spots (Summons tab) |
-| 4 / 5 | Infinity / Infinity 2 | Taking turns, on a timer |
 | 2 / 1 | Spider / Seren | On a timer |
 | T | Blizzard | On a timer |
 | , and Z | Pet food, random anti-idle key | On a timer |
 
-**Extra Map tab spots:** Spear / Snow spot, Thunder spot, Shower spot and Ice Age spot. Stand
-at each and press **Here**.
+Infinity is a passive now, so the bot doesn't press it.
 
-**One lap:** Origin → walk to the left end → Janus 1 → Spear and Snow → Thunder from the
+**Extra map spots:** Summon / Snow spot, Thunder spot (instead of Drop spot), Shower spot and
+Ice Age spot. Set them in the Map editor, or stand at each and press **Here**.
+
+**One lap:** Origin → walk to the left end → Janus 1 → D summons and Snow → Thunder from the
 bottom floor → Janus 2 → Shower from the platform → right end → Janus 3 → Ice Age on the way
 back → lap end. Each skill only runs when it's off cooldown; buffs run on their own timers.
 Unlike Lethe, it drops back to the bottom floor after placing each Janus.
@@ -253,6 +278,7 @@ Unlike Lethe, it drops back to the bottom floor after placing each Janus.
 | **F7** / Start | Start the bot |
 | **F8** / Pause | Pause or resume (the start keys, e.g. R, are pressed again after resuming) |
 | Settings | Open the Settings window for the current class |
+| Map | Open the Map editor: drag the map positions on a picture of your minimap |
 | Reload | Restart the app (stops the bot) |
 | Alarms | Turn the alarms on or off |
 | EXP items, 30m / 15m | Use EXP items, and the 2x coupon timer |
@@ -260,6 +286,7 @@ Unlike Lethe, it drops back to the bottom floor after placing each Janus.
 The status tag at the top right shows **STOPPED**, **RUNNING** or **PAUSED**.
 
 While the Settings window is open: **F9** learns your dot, **F10 / F11** test a jump or drop.
+While the Map editor is open: **F12** retakes the minimap picture.
 
 The start and pause keys can be changed on the **General** tab.
 
