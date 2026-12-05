@@ -1,24 +1,29 @@
 # Elquines
 
-AutoHotkey v1.1 farming bots for MapleStory SEA, one script per class.
-Each bot reads your position from the minimap, runs a lap across the map's floors, uses
+An AutoHotkey v1.1 farming bot for MapleStory SEA, with a **class dropdown**: one app, many
+classes. It reads your position from the minimap, runs a lap across the map's floors, uses
 skills on their cooldowns, places summons at set spots, and sounds alarms for runes and
 Violetta. It isn't tied to one map: you calibrate the positions for whichever map you farm.
 Keys are sent through the Interception keyboard driver.
 
 ## Classes
 
-| Class | Script | Settings file | Status |
-|---|---|---|---|
-| Lethe | `Lethe.ahk` | `Lethe.ini` | Ready |
-| Ice/Lightning | `IceLightning.ahk` | `IceLightning.ini` | Ready |
+Run **`Elquines.ahk`** and pick your class in the dropdown at the top of the window.
 
-All classes share the same folder, driver files, pictures and setup. Each one keeps its **own
-settings file**, named after the script, so you can calibrate them separately. More classes
-will be added the same way, as `<Class>.ahk`.
+| Class | Settings file | Status |
+|---|---|---|
+| Lethe | `Lethe.ini` | Ready |
+| Ice/Lightning | `IceLightning.ini` | Ready |
+
+Every class shares the same core: the window, Settings, map and floors, dot finding, summon
+placement, alarms and timers all live in `lib/Core.ahk`, so a fix or new feature there
+reaches every class at once. A class only adds its own skills and lap
+(`classes/<Class>.ahk`). Each class keeps its **own settings file**, so you can calibrate them
+separately, and the app remembers which class you picked (`Elquines.ini`).
 
 Most of this README applies to every class. Lethe is used for the examples; see
-[Ice/Lightning](#icelightning) for what's different there.
+[Ice/Lightning](#icelightning) for what's different there, and
+[Adding a class](#adding-a-class) to add one.
 
 > **Warning:** Using a bot breaks MapleStory's Terms of Service. Accounts that use it can be
 > banned. The Interception driver does **not** make it undetectable. Use at your own risk.
@@ -40,12 +45,18 @@ Most of this README applies to every class. Lethe is used for the examples; see
 - [Settings reference](#settings-reference)
 - [Making an .exe](#making-an-exe)
 - [Updating](#updating)
+- [Adding a class](#adding-a-class)
 - [Troubleshooting](#troubleshooting)
 - [Credits](#credits)
 
 ---
 
 ## Features
+
+**Main window**
+- Pick the **class** and **keyboard** from dropdowns; the class is remembered.
+- A status tag shows **STOPPED / RUNNING / PAUSED**.
+- Start, Pause, Settings and Reload buttons, with the hotkeys shown on them.
 
 **Movement**
 - Finds your character by its **yellow minimap dot**, with automatic match loosening and an
@@ -99,17 +110,20 @@ Most of this README applies to every class. Lethe is used for the examples; see
 
 ```
 Elquines/
-├─ Lethe.ahk                  the Lethe bot
-├─ IceLightning.ahk           the Ice/Lightning bot
-├─ Lethe.example.ini          default Lethe settings
-├─ IceLightning.example.ini   default Ice/Lightning settings
-├─ Monitor.exe            finds your keyboard's ID
+├─ Elquines.ahk               the app: run this
+├─ lib/Core.ahk               everything shared by all classes
+├─ classes/
+│  ├─ Lethe.ahk               Lethe's labels, defaults and lap
+│  ├─ Lethe.example.ini       default Lethe settings
+│  ├─ IceLightning.ahk        Ice/Lightning's skills, buffs and lap
+│  └─ IceLightning.example.ini
+├─ Monitor.exe                finds your keyboard's ID
 ├─ README.md
-├─ Assets/Lib/            Interception wrapper DLLs (needed)
-├─ media/                 pictures the bot searches for, and alarm sounds
+├─ Assets/Lib/                Interception wrapper DLLs (needed)
+├─ media/                     pictures the bot searches for, and alarm sounds
 └─ setup/
-   ├─ Unblocker.ps1       removes Windows' "downloaded file" block
-   └─ Interception/       driver installer and licences
+   ├─ Unblocker.ps1           removes Windows' "downloaded file" block
+   └─ Interception/           driver installer and licences
 ```
 
 | In `media/` | What it is |
@@ -124,9 +138,9 @@ Elquines/
 Not in the repo:
 - `DSFx64Runtime.msi`, a Microsoft runtime the driver sometimes needs. Get it from Microsoft,
   or from whoever gave you the bot, and put it in `setup/`.
-- Created when you use a bot: `Lethe.ini` / `IceLightning.ini` (your settings, made from the
-  example on first run), `mydot.bmp` (your dot, from F9, shared by all classes), and copies of
-  the pictures in `Assets/`.
+- Created when you use the app: `Lethe.ini` / `IceLightning.ini` (your settings, made from the
+  class's example on first run), `Elquines.ini` (which class you picked), `mydot.bmp` (your dot,
+  from F9, shared by all classes), and copies of the pictures in `Assets/`.
 
 ---
 
@@ -140,8 +154,9 @@ Not in the repo:
    If it fails, install `DSFx64Runtime.msi` first and try again. **Reboot.**
 5. Run `Monitor.exe`, tick each keyboard, press a few keys, and note the **ID** that shows
    them. Close Monitor.
-6. Double-click your class's script (`Lethe.ahk` or `IceLightning.ahk`). On first run it
-   creates its settings file from the example. In the small window, pick your keyboard ID (1–10).
+6. Double-click **`Elquines.ahk`**. In the window, pick your **Class** and your **Keyboard**
+   ID (1–10). The first time you use a class it creates that class's settings file from its
+   example.
 
 ---
 
@@ -199,8 +214,8 @@ Q / W / A / S are used whenever they're off cooldown.
 
 ## Ice/Lightning
 
-`IceLightning.ahk` uses the same window, Settings, calibration tools, alarms and controls as
-Lethe. What's different:
+Pick **Ice/Lightning** in the class dropdown. It uses the same window, Settings, calibration
+tools, alarms and controls as Lethe. What's different:
 
 **Default keys** (change them on the Keys tab):
 
@@ -225,20 +240,24 @@ at each and press **Here**.
 **One lap:** Origin → walk to the left end → Janus 1 → Spear and Snow → Thunder from the
 bottom floor → Janus 2 → Shower from the platform → right end → Janus 3 → Ice Age on the way
 back → lap end. Each skill only runs when it's off cooldown; buffs run on their own timers.
+Unlike Lethe, it drops back to the bottom floor after placing each Janus.
 
 ---
 
 ## Controls
 
-| Key / button | Action |
+| Key / control | Action |
 |---|---|
+| **Class** dropdown | Switch class. The app restarts with that class's settings (stops the bot if running). |
+| **Keyboard** dropdown | Which keyboard the bot types with (1–10) |
 | **F7** / Start | Start the bot |
-| **F8** / Pause | Pause or resume (R is pressed again 2 s after resuming) |
-| Reload | Restart the script (stops the bot) |
-| Settings | Open the Settings window |
-| KeyboardID 1–10 | Which keyboard the bot types with |
-| Exp, 15m / 30m | Use EXP items, and the 2x coupon timer |
-| Alarm | Turn the alarms on or off |
+| **F8** / Pause | Pause or resume (the start keys, e.g. R, are pressed again after resuming) |
+| Settings | Open the Settings window for the current class |
+| Reload | Restart the app (stops the bot) |
+| Alarms | Turn the alarms on or off |
+| EXP items, 30m / 15m | Use EXP items, and the 2x coupon timer |
+
+The status tag at the top right shows **STOPPED**, **RUNNING** or **PAUSED**.
 
 While the Settings window is open: **F9** learns your dot, **F10 / F11** test a jump or drop.
 
@@ -282,27 +301,45 @@ Notepad (then press Reload).
 
 ## Making an .exe
 
-When it runs the way you want: right-click the class's script (e.g. `Lethe.ahk`) →
-**Compile Script** (or use Ahk2Exe with the **v1.1 U64** base file). The `media` folder and
-the class's `.example.ini` must be next to the script while compiling, because they're packed
-into the .exe.
+When it runs the way you want: right-click **`Elquines.ahk`** → **Compile Script** (or use
+Ahk2Exe with the **v1.1 U64** base file). One `Elquines.exe` contains every class: the core,
+the class files, the `media` pictures and each class's example settings are packed into it, so
+those folders must be next to `Elquines.ahk` while compiling.
 
-Keep the .exe (e.g. `Lethe.exe`) in the same folder: it needs `Assets/Lib` next to it, and it
-uses the same settings file as the script (`Lethe.ini`). It never overwrites existing settings.
+Keep `Elquines.exe` in the same folder: it needs `Assets/Lib` next to it, and it uses the same
+settings files as the script (`Lethe.ini`, `IceLightning.ini`). It never overwrites existing
+settings.
 
 ---
 
 ## Updating
 
-Replace **only the class's script** (e.g. `Lethe.ahk` or `Lethe.exe`). Keep your own
-settings file (`Lethe.ini`, `IceLightning.ini`) and `mydot.bmp`;
-they hold your calibration. New settings fall back to sensible defaults if they're missing
-from your file.
+Replace `Elquines.ahk` and the `lib` and `classes` folders (or just `Elquines.exe`). Keep your
+own settings files (`Lethe.ini`, `IceLightning.ini`), `Elquines.ini` and `mydot.bmp`; they
+hold your calibration. New settings fall back to sensible defaults if they're missing from
+your file.
 
-Coming from an older version that used one `Settings.ini`? Nothing to do: the first time a bot
-starts without its own `.ini`, it copies `Settings.ini` to `Lethe.ini` / `IceLightning.ini`.
-If you run both classes from one folder, check each class's settings afterwards, since both
+Coming from an older version that used one `Settings.ini`? Nothing to do: the first time a
+class starts without its own `.ini`, it copies `Settings.ini` to `Lethe.ini` /
+`IceLightning.ini`. If you use both classes, check each one's settings afterwards, since both
 start from that same file.
+
+---
+
+## Adding a class
+
+1. Copy `classes/Lethe.ahk` to `classes/<Id>.ahk` (e.g. `Bishop.ahk`) and rename its
+   functions to `<Id>_Install`, `<Id>_Info` and `<Id>_Run`.
+2. In `<Id>_Info()`: give the summon's name, whether to drop after placing it, any extra
+   settings rows (see `classes/IceLightning.ahk` for skills, buffs and map spots), and renamed
+   labels or different default keys.
+3. In `<Id>_Run()`: write the lap, using the core's helpers (`WalkLeftTo`, `WalkRightTo`,
+   `DropDown`, `ClimbUp`, `PlaceJanus`, `AttackStep`, `Cast`, `StartCooldown`...). Optional:
+   `<Id>_BeforeStart()` for buffs before Origin at start.
+4. Add `classes/<Id>.example.ini` with its default settings.
+5. In `Elquines.ahk`, add it to the `Classes` list and `#Include` its file.
+
+Everything else (window, Settings, map, floors, alarms...) works for it automatically.
 
 ---
 
@@ -314,7 +351,7 @@ start from that same file.
 | Dot found at "looseness 45+" | Check it's really you: Y should change when you change floors. If not, *Forget my dot*, then F9. |
 | Never goes up or down / STUCK | Set **Top floor Y** and **Bottom floor Y** with Here, then **Save & Reload**. |
 | F10 / F11 don't move you | Check Up / Down / Teleport keys, or set Advanced → *Quick tap hold* to 30–50. |
-| Hotkeys do nothing while the game is focused | Run the bot (e.g. `Lethe.ahk` / `Lethe.exe`) **as administrator**. |
+| Hotkeys do nothing while the game is focused | Run `Elquines.ahk` / `Elquines.exe` **as administrator**. |
 | "failed to load" / "check failed" at start | Run `setup\Unblocker.ps1` (as admin), and check `Assets/Lib` is next to the script. |
 | Changes don't take effect | Press **Save & Reload**. The dot box shows "(not saved yet)" if you forgot. |
 | Bot pauses by itself | The light-blue minimap marker alarm. The notification says why; set *Pause on minimap marker* to 0 to only sound the alarm. |

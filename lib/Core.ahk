@@ -1,31 +1,41 @@
 ; =====================================================================
-;  Elquines - Lethe bot  (AutoHotkey v1.1)
+;  Elquines core - shared by every class  (AutoHotkey v1.1)
 ;
-;  You normally DON'T need to edit this file.
-;  Click "Settings" in the bot window to change keys, cooldowns,
-;  map positions, etc. They're saved in <script name>.ini (e.g. Lethe.ini).
+;  Included by Elquines.ahk. Everything every class needs lives here:
+;  the main window, Settings window, minimap dot, floors, walking,
+;  summon placement, alarms, timers. A class file (classes\<Class>.ahk)
+;  only adds its own skills, labels and lap. See classes\Lethe.ahk.
+;
+;  A class file provides (functions named <ClassId>_...):
+;    _Install()     FileInstall its example settings into Assets
+;    _Info()        summon name, extra settings rows, label/default overrides
+;    _BeforeStart() optional: buffs etc. before Origin at start
+;    _Run()         the lap, repeated forever
 ;
 ;  File layout:
-;    1. Startup            - loads settings, builds the window
-;    2. Window buttons     - what each button / checkbox does
-;    3. Bot route          - the lap the bot runs (StartBot)
-;    4. Movement helpers   - walk / jump / drop / cast
+;    1. Startup            - picks the class, loads settings, main window
+;    2. Window buttons     - what each button / dropdown does
+;    3. Start              - shared start sequence, then the class's lap
+;    4. Movement helpers   - walk / jump / drop / cast / summons
 ;    5. Timers             - pet, random key, EXP items
 ;    6. Background checks  - pop-ups, rune and Violetta alarms
 ;    7. Settings           - list of settings, loader, Settings window
 ;    8. Library            - Interception wrapper, don't touch
 ; =====================================================================
 
-#NoEnv
-#SingleInstance, Force
-#InstallKeybdHook
-#MaxThreadsPerHotkey 1
-SendMode Input
-CoordMode, Pixel, Client
+; Which class? Picked in the main window, remembered in Elquines.ini.
+global LauncherFile := A_ScriptDir "\Elquines.ini"
+global ClassId := "", ClassDisplay := "", ClassOpt := {}
+IniRead, ClassId, %LauncherFile%, General, Class, % Classes[1].id
+for _, c in Classes
+    if (c.id = ClassId)
+        ClassDisplay := c.name
+if (ClassDisplay = "")
+    ClassId := Classes[1].id, ClassDisplay := Classes[1].name
+ClassOpt := ClassFn("Info")
 
-; Each class keeps its own settings, named after the script:
-; Lethe.ahk / Lethe.exe -> Lethe.ini, IceLightning.ahk -> IceLightning.ini
-global SettingsFile := A_ScriptDir "\" RegExReplace(A_ScriptName, "\.[^.]*$") ".ini"
+; Each class keeps its own settings file: Lethe.ini, IceLightning.ini, ...
+global SettingsFile := A_ScriptDir "\" ClassId ".ini"
 global K := {}, HK := {}, CD := {}, Tm := {}, Map := {}, Scr := {}, Chk := {}, Lim := {}
 global Ready := {}
 global meX := 0, meY := 0
@@ -41,13 +51,17 @@ global lastPlacement := "", LiveHwnd2 := 0, PlaceHwnd := 0
 ; =====================================================================
 SetWorkingDir %A_ScriptDir%
 FileCreateDir, %A_ScriptDir%\Assets
+; First run of a class: start from its example settings. Older setups used
+; one Settings.ini, so that is carried over instead if it's there.
+ClassFn("Install")                  ; unpacks <Class>.example.ini into Assets
+if !FileExist(SettingsFile) {
+    if FileExist(A_ScriptDir "\Settings.ini")
+        FileCopy, %A_ScriptDir%\Settings.ini, %SettingsFile%
+    else
+        FileCopy, %A_ScriptDir%\Assets\%ClassId%.example.ini, %SettingsFile%
+}
 ; Pictures/sounds (in the media folder) are packed into the .exe when
 ; compiled, and unpacked into Assets here.
-; Older setups used one Settings.ini: carry it over once.
-if (!FileExist(SettingsFile) && FileExist(A_ScriptDir "\Settings.ini"))
-    FileCopy, %A_ScriptDir%\Settings.ini, %SettingsFile%
-; First run: start from this class's example settings (never overwrites).
-FileInstall, Lethe.example.ini, %SettingsFile%, 0
 FileInstall, media\meMSEA.png, %A_ScriptDir%\Assets\me.png, 1
 FileInstall, media\runeMSEA.png, %A_ScriptDir%\Assets\rune.png, 1
 FileInstall, media\violetta.png, %A_ScriptDir%\Assets\violetta.png, 1
@@ -71,35 +85,32 @@ if ErrorLevel
 ; Also catch Pause while the bot is holding Shift.
 Hotkey, % "+" HK.pause, TogglePause, T1 UseErrorLevel
 
-Gui, +AlwaysOnTop +HwndMainHwnd
-Gui, Color, BCE954
-Gui, Font, s8
-Gui, Add, GroupBox, x5 y5 h90 w200, Controls
-Gui, Add, GroupBox, x5 y100 h75 w200, KeyboardID
-Gui, Font, s15
-Gui, Add, Button, x10 y15 w95 h24 gOnReload, Reload
-Gui, Add, Button, x108 y15 w92 h24 gOnSettings, Settings
-Gui, Add, Text, x15 y40 w65 Right, % HK.start " ="
-Gui, Add, Button, x85 y40 w100 h24 gOnStart vStartBtn, Start
-Gui, Add, Text, x15 y65 w65 Right, % HK.pause " ="
-Gui, Add, Button, x85 y65 w100 h24 gOnPause vPauseBtn, Pause
-Gui, Add, Radio, x10 y115 gOnPickKeyboard vKb1, 1
-Gui, Add, Radio, x49 y115 gOnPickKeyboard vKb2, 2
-Gui, Add, Radio, x88 y115 gOnPickKeyboard vKb3, 3
-Gui, Add, Radio, x127 y115 gOnPickKeyboard vKb4, 4
-Gui, Add, Radio, x166 y115 gOnPickKeyboard vKb5, 5
-Gui, Add, Radio, x10 y145 gOnPickKeyboard vKb6, 6
-Gui, Add, Radio, x49 y145 gOnPickKeyboard vKb7, 7
-Gui, Add, Radio, x88 y145 gOnPickKeyboard vKb8, 8
-Gui, Add, Radio, x127 y145 gOnPickKeyboard vKb9, 9
-Gui, Add, Radio, x166 y145 gOnPickKeyboard vKb10, 10
-Gui, Add, Checkbox, x10 y180 gOnExpToggle vExpBox, Exp
-Gui, Add, Radio, x70 y180 Group gOnExpTimer vExp15, 15m
-Gui, Add, Radio, x140 y180 gOnExpTimer vExp30 Checked, 30m
-Gui, Add, Checkbox, x65 y210 gOnAlarmToggle vAlarmBox Checked, Alarm
-Gui, Add, Text, x57 y240 c0000A0, MapleSEA
-GuiControl,, Kb%hid%, 1
-Gui, Show, x25 y600 w210 h270 NoActivate, % "Elquines - " Opt.className
+; ---- Main window ----
+Gui, +AlwaysOnTop +HwndMainHwnd -MaximizeBox
+Gui, Color, F7F8FA
+Gui, Margin, 16, 14
+Gui, Font, s14 Bold c111827, Segoe UI
+Gui, Add, Text, xm ym w150, Elquines
+Gui, Font, s9 Bold, Segoe UI
+Gui, Add, Text, x+0 yp+6 w80 Right vStatusText, STOPPED
+Gui, Font, s9 Norm c374151, Segoe UI
+Gui, Add, Text, xm y+18 w64, Class
+Gui, Add, DropDownList, x+4 yp-4 w162 vClassPick gOnPickClass, % ClassList()
+Gui, Add, Text, xm y+12 w64, Keyboard
+Gui, Add, DropDownList, x+4 yp-4 w162 vKbPick gOnPickKeyboard, 1|2|3|4|5|6|7|8|9|10
+Gui, Font, s10 Bold, Segoe UI
+Gui, Add, Button, xm y+16 w113 h34 gOnStart vStartBtn, % "Start   " HK.start
+Gui, Add, Button, x+4 w113 h34 gOnPause vPauseBtn, % "Pause   " HK.pause
+Gui, Font, s9 Norm, Segoe UI
+Gui, Add, Button, xm y+6 w113 h28 gOnSettings, Settings
+Gui, Add, Button, x+4 w113 h28 gOnReload, Reload
+Gui, Add, Checkbox, xm y+14 gOnAlarmToggle vAlarmBox Checked, Alarms
+Gui, Add, Checkbox, xm y+10 gOnExpToggle vExpBox, EXP items
+Gui, Add, DropDownList, x+8 yp-4 w64 gOnExpTimer vExpTimer, 30m||15m
+GuiControl, ChooseString, ClassPick, % ClassDisplay
+GuiControl, ChooseString, KbPick, % hid
+Gui, Show, x25 y560 NoActivate AutoSize, % "Elquines - " ClassDisplay
+SetStatus("Stopped")
 
 Gosub, OnAlarmToggle
 CheckPopups()
@@ -125,8 +136,19 @@ OnSettings:
 return
 
 OnPickKeyboard:
-    hid := SubStr(A_GuiControl, 3)
+    GuiControlGet, hid,, KbPick
     IniWrite, %hid%, %SettingsFile%, General, KeyboardID
+return
+
+; Switching class remembers the choice and restarts with that class's
+; settings (this stops the bot if it was running).
+OnPickClass:
+    GuiControlGet, pickedClass,, ClassPick
+    for _, c in Classes
+        if (c.name = pickedClass && c.id != ClassId) {
+            IniWrite, % c.id, %LauncherFile%, General, Class
+            Reload
+        }
 return
 
 OnExpToggle:
@@ -139,7 +161,8 @@ OnExpToggle:
 return
 
 OnExpTimer:
-    GuiControlGet, doubleExp15,, Exp15
+    GuiControlGet, expTimerPick,, ExpTimer
+    doubleExp15 := (expTimerPick = "15m")
 return
 
 OnAlarmToggle:
@@ -157,19 +180,42 @@ GuiClose:
     ExitApp
 return
 
+; Status at the top right of the main window: Stopped / Running / Paused.
+SetStatus(state) {
+    static colors := {Stopped: "6B7280", Running: "059669", Paused: "D97706"}
+    c := colors[state]
+    GuiControl, 1:+c%c%, StatusText
+    GuiControl, 1:, StatusText, % Format("{:U}", state)
+}
+
+; Calls <ClassId>_<name>() in the selected class's file, if it has one.
+ClassFn(name, args*) {
+    f := Func(ClassId "_" name)
+    return f ? f.Call(args*) : ""
+}
+
+; "Lethe|Ice/Lightning|..." for the class dropdown.
+ClassList() {
+    s := ""
+    for _, c in Classes
+        s .= (s = "" ? "" : "|") c.name
+    return s
+}
+
 ; Pausing only stops the bot from pressing keys (see WaitIfPaused); the
 ; Settings window, the dot box and the alarms keep working while paused.
 TogglePause(reason := "") {
-    global StartBtn, PauseBtn
     botPaused := !botPaused
     if (botPaused) {
         for _, key in [K.Left, K.Right, K.Up, K.Down, K.Teleport]
             KeyUp(key)
         TrayTip, Bot paused, % (reason = "" ? "" : reason "`n") "Press " HK.pause " to resume."
-        GuiControl,, PauseBtn, Resume
+        GuiControl, 1:, PauseBtn, % "Resume   " HK.pause
+        SetStatus("Paused")
     } else {
         TrayTip, Bot resumed, % "Press " HK.pause " to pause."
-        GuiControl,, PauseBtn, Pause
+        GuiControl, 1:, PauseBtn, % "Pause   " HK.pause
+        SetStatus(botRunning ? "Running" : "Stopped")
         if (botRunning)             ; start keys again, after the same wait as at start
             SetTimer, ResumeStartKeys, % -Max(1, Tm.startKeyDelay)
     }
@@ -187,13 +233,12 @@ WaitIfPaused() {
 }
 
 ; =====================================================================
-;  3. BOT ROUTE - one lap of the map, repeated forever
+;  3. START - the shared start sequence, then the class's lap
 ; =====================================================================
 StartBot() {
-    global StartBtn, PauseBtn
-    GuiControl,, PauseBtn, Pause
-    GuiControl,, StartBtn, Started
     botPaused := false, botRunning := true
+    SetStatus("Running")
+    GuiControl, 1:, PauseBtn, % "Pause   " HK.pause
 
     ; Give the game a moment after you press Start (Skills > Wait before start).
     Sleep % Tm.startDelay
@@ -205,62 +250,21 @@ StartBot() {
     ; A skill only gets used if it has a key (keys set to "none" are skipped).
     Ready.origin := (K.Origin != "")
     Ready.janus := (K.Janus != "")
+    Ready.orb := (K.Orb != "")
     Loop 6
         Ready["extra" A_Index] := (K["Extra" A_Index] != "")
     RandomKey()
     SetTimer, Pet, % -CD.pet
 
+    ClassFn("BeforeStart")          ; class buffs etc., if the class has any
+
     ; Start order: Origin first, then wait (Skills > Wait before start keys),
-    ; then the start keys (R). The extra skills (Q/W/A/S) come after that.
+    ; then the start keys. The lap's own skills come after that.
     CastOriginIfReady()
     Sleep % Tm.startKeyDelay
     PressStartKeys()
 
-    Loop {
-        CastOriginIfReady()
-
-        ; --- 1. Walk to the left end, attacking (climbs up on the way) ---
-        WalkLeftTo(Map.leftEnd)
-        NudgeRightTo(Map.leftNudge)
-        Sleep 50
-
-        ; --- Sol Janus 1 (Summons tab, spot 1), when ready ---
-        if (Ready.janus) {
-            PlaceJanus(1)
-            StartCooldown("janus")
-            janusSpot2 := true
-        }
-
-        ; --- 2. Walk right to the drop spot, then teleport down to the bottom ---
-        WalkRightTo(Map.dropX, false, Lim.longWalk)
-        DropDown()
-        Sleep 300
-        AttackStep()
-
-        ; --- Sol Janus 2 (spot 2) in the same lap as spot 1 ---
-        if (janusSpot2) {
-            PlaceJanus(2)
-            janusSpot2 := false
-            janusSpot3 := true
-        }
-
-        ; --- 3. Walk to the right end, climbing back up on the way ---
-        if !FindMe()
-            HoldKey(K.Right, 800)
-        WalkRightTo(Map.rightEnd, true, Lim.longWalk)
-        NudgeLeftTo(Map.rightNudge)
-
-        ; --- Sol Janus 3 (spot 3) ---
-        if (janusSpot3) {
-            PlaceJanus(3)
-            janusSpot3 := false
-        }
-
-        ; --- 4. Back left to the end of the lap ---
-        if !FindMe()
-            HoldKey(K.Left, 800)
-        WalkLeftTo(Map.returnX, true, Lim.longWalk)
-    }
+    ClassFn("Run")                  ; the class's lap, repeated forever
 }
 
 CastOriginIfReady() {
@@ -371,9 +375,14 @@ MarkReady(skill) {
     Ready[skill] := true
 }
 
-; One attack step: any extra skill that is ready (Q/W/A/S), then the main attack.
+; One attack step: any extra skill that is ready, Orb if the class has one
+; and it's ready, then the main attack.
 AttackStep() {
     CastReadyExtras()
+    if (Ready.orb) {
+        Tap(K.Orb)
+        StartCooldown("orb")
+    }
     Tap(K.Attack)
     Sleep 250
 }
@@ -496,17 +505,22 @@ ClimbUp(maxTries) {
     }
 }
 
-; Go to Sol Janus spot n (Summons tab), check X and Y, then cast.
-; The lap carries on from where the summon was placed.
+; Go to summon spot n (Summons tab), check X and Y, then cast the summon
+; (Janus key). Classes whose _Info() sets dropAfterSummon drop to the bottom
+; afterwards; others carry on from where the summon was placed.
 PlaceJanus(n) {
     onSpot := MoveToSpot(Map["janus" n "X"], Map["janus" n "Y"])
     if (onSpot || Map.placeAnyway) {
         Cast(K.Janus, 3, Tm.buffMin, Tm.buffMax)
         Sleep 500
     }
-    lastPlacement := "Sol Janus " n ": " (onSpot ? "placed on target" : (Map.placeAnyway ? "placed OFF target" : "skipped, couldn't line up"))
+    lastPlacement := ClassOpt.summonName " " n ": " (onSpot ? "placed on target" : (Map.placeAnyway ? "placed OFF target" : "skipped, couldn't line up"))
         . " (wanted X " Map["janus" n "X"] (Map["janus" n "Y"] ? ", Y " Map["janus" n "Y"] : "")
         . ", got X " meX ", Y " meY ")"
+    if (ClassOpt.dropAfterSummon) {
+        DropDown()
+        Sleep 100
+    }
 }
 
 ; Get the dot to (tx, ty) within Allowed error. ty = 0 means "climb to the top".
@@ -666,12 +680,13 @@ CheckVioletta() {
 ;   tab | ini section | ini key | label | type | default | store | property | help
 ; Types: key, num, sec (seconds), posx / posy (minimap position),
 ;        head (a heading), col (start the right-hand column)
+; Core settings, shared by every class. Lines starting with @ are where the
+; selected class adds its own rows (see the class's _Info()).
 FieldTable() {
     t =
     (LTrim
     General|||Bot|head
     General|General|KeyboardID|Keyboard ID|num|2|||Which keyboard the bot types with (1-10). Find it with Monitor.exe.
-    General|General|ClassName|Class / character|text|Lethe|Opt|className|A name for this setup. Shown in the bot window title.
     General|||Your control keys|head
     General|Hotkeys|Start|Start bot|key|F7|HK|start|The key YOU press to start the bot.
     General|Hotkeys|Pause|Pause / resume|key|F8|HK|pause|The key YOU press to pause or resume the bot.
@@ -683,10 +698,12 @@ FieldTable() {
     Keys|Keys|Down|Down|key|Down|K|Down|Held with Teleport to drop down a floor.
     Keys|Keys|Teleport|Teleport|key|Shift|K|Teleport|Held while walking, and tapped with Up/Down to change floors.
     Keys|||Attacks|head
-    Keys|Keys|Attack|Impel|key|e|K|Attack|Used constantly while walking.
+    Keys|Keys|Attack|Main attack|key|q|K|Attack|Used constantly while walking.
     Keys|Keys|Origin|Origin|okey|b|K|Origin|Cast first when the bot starts, then whenever it is ready at the start of a lap.
-    Keys|Keys|Janus|Sol Janus|okey|none|K|Janus|Placed at the 3 summon spots (Summons tab) whenever its cooldown is ready.
+    Keys|Keys|Janus|Summon|okey|none|K|Janus|Placed at the 3 summon spots (Summons tab) whenever its cooldown is ready.
+    @keys1
     Keys||||col
+    @keys2
     Keys|||Other|head
     Keys|Keys|RandomKey|Random key|okey|none|K|RandomKey|Tapped every few seconds so you don't look idle.
     Keys|Keys|Pet|Pet food|okey|none|K|Pet|Pressed 3 times on the pet timer.
@@ -700,24 +717,24 @@ FieldTable() {
 
 
     Skills|||Pressed once at start and on resume|head
-    Skills|Skills|Start1|Summons|okey|r|K|Start1|Pressed once when the bot starts and every time it resumes (R).
+    Skills|Skills|Start1|Start key 1|okey|none|K|Start1|Pressed once when the bot starts and every time it resumes (e.g. a buff or summon).
     Skills|Skills|Start2|Start key 2|okey|none|K|Start2|A second key pressed once at start and on resume.
     Skills|Skills|StartDelay|Wait before start|sec|2|Tm|startDelay|After you press Start, wait this long before the bot does anything (then Origin is cast first).
     Skills|Skills|StartKeyDelay|Wait before start keys|sec|2|Tm|startKeyDelay|After Origin (or after resuming), wait this long before pressing the start keys.
     Skills|||Extra skills (used whenever ready)|head
     Skills|Skills|ExtraPresses|Presses per cast|num|3|Opt|extraPresses|How many times each extra skill key is pressed when it's used (extra presses make sure it registers).
-    Skills|Skills|Extra1Name|Skill 1 name|text|Q skill (20s)|Opt|name1|Any name, just so you know which skill this is.
-    Skills|Skills|Extra1Key|Skill 1 key|okey|q|K|Extra1|Key for this skill. It's used during the lap as soon as its cooldown is up.
+    Skills|Skills|Extra1Name|Skill 1 name|text|Skill 1|Opt|name1|Any name, just so you know which skill this is.
+    Skills|Skills|Extra1Key|Skill 1 key|okey|none|K|Extra1|Key for this skill. It's used during the lap as soon as its cooldown is up.
     Skills|Skills|Extra1Cooldown|Skill 1 cooldown|sec|20|CD|extra1|Seconds between uses.
-    Skills|Skills|Extra2Name|Skill 2 name|text|W skill (20s)|Opt|name2|Any name, just so you know which skill this is.
-    Skills|Skills|Extra2Key|Skill 2 key|okey|w|K|Extra2|Key for this skill. It's used during the lap as soon as its cooldown is up.
+    Skills|Skills|Extra2Name|Skill 2 name|text|Skill 2|Opt|name2|Any name, just so you know which skill this is.
+    Skills|Skills|Extra2Key|Skill 2 key|okey|none|K|Extra2|Key for this skill. It's used during the lap as soon as its cooldown is up.
     Skills|Skills|Extra2Cooldown|Skill 2 cooldown|sec|20|CD|extra2|Seconds between uses.
     Skills||||col
-    Skills|Skills|Extra3Name|Skill 3 name|text|A skill (1 min)|Opt|name3|Any name, just so you know which skill this is.
-    Skills|Skills|Extra3Key|Skill 3 key|okey|a|K|Extra3|Key for this skill. It's used during the lap as soon as its cooldown is up.
+    Skills|Skills|Extra3Name|Skill 3 name|text|Skill 3|Opt|name3|Any name, just so you know which skill this is.
+    Skills|Skills|Extra3Key|Skill 3 key|okey|none|K|Extra3|Key for this skill. It's used during the lap as soon as its cooldown is up.
     Skills|Skills|Extra3Cooldown|Skill 3 cooldown|sec|60|CD|extra3|Seconds between uses.
-    Skills|Skills|Extra4Name|Skill 4 name|text|S skill (1 min)|Opt|name4|Any name, just so you know which skill this is.
-    Skills|Skills|Extra4Key|Skill 4 key|okey|s|K|Extra4|Key for this skill. It's used during the lap as soon as its cooldown is up.
+    Skills|Skills|Extra4Name|Skill 4 name|text|Skill 4|Opt|name4|Any name, just so you know which skill this is.
+    Skills|Skills|Extra4Key|Skill 4 key|okey|none|K|Extra4|Key for this skill. It's used during the lap as soon as its cooldown is up.
     Skills|Skills|Extra4Cooldown|Skill 4 cooldown|sec|60|CD|extra4|Seconds between uses.
     Skills|Skills|Extra5Name|Skill 5 name|text|Skill 5|Opt|name5|Any name, just so you know which skill this is.
     Skills|Skills|Extra5Key|Skill 5 key|okey|none|K|Extra5|Key for this skill. It's used during the lap as soon as its cooldown is up.
@@ -727,8 +744,10 @@ FieldTable() {
     Skills|Skills|Extra6Cooldown|Skill 6 cooldown|sec|60|CD|extra6|Seconds between uses.
     Cooldowns|||Skills|head
     Cooldowns|Cooldowns|Origin|Origin|sec|338|CD|origin|Seconds before Origin is used again.
-    Cooldowns|Cooldowns|Janus|Sol Janus|sec|110|CD|janus|Seconds before Sol Janus is placed again.
+    Cooldowns|Cooldowns|Janus|Summon|sec|110|CD|janus|Seconds before the summon is placed again.
+    @cd1
     Cooldowns||||col
+    @cd2
     Cooldowns|||Other|head
     Cooldowns|Cooldowns|Pet|Pet food|sec|600|CD|pet|How often the pet is fed.
     Cooldowns|Cooldowns|RandomKeyMin|Random key, min|sec|2.5|CD|randomMin|Shortest gap between random key presses.
@@ -745,32 +764,33 @@ FieldTable() {
     Map|Map|RightEnd|Right end|posx|150|Map|rightEnd|The bot walks right until your dot reaches this X.
     Map|Map|RightNudge|Right edge|posx|175|Map|rightNudge|If your dot goes right of this, the bot steps left a little.
     Map|Map|ReturnX|Lap end|posx|109|Map|returnX|Where each lap ends before the next one starts.
-    Map|||Drop spot (X)|head
+    Map|||Spots (X)|head
     Map|Map|ThunderSpotX|Drop spot|posx|77|Map|dropX|Stand at the middle column where the bot should teleport down to the bottom floor each lap, and press Here.
+    @map
     Map||||col
     Map|||Floors (Y)|head
     Map|Map|TopFloorY|Top floor Y|posy|0|Map|topY|Stand on the TOP floor (the highest one the bot should climb to) and press Here.
     Map|Map|BottomFloorY|Bottom floor Y|posy|0|Map|bottomY|Stand on the BOTTOM floor (the lowest one the bot should drop to) and press Here.
 
-    Summons|||Sol Janus spots|head
-    Summons|Summons|Janus1X|Spot 1 X (left)|posx|43|Map|janus1X|Stand exactly where Sol Janus 1 should go and press Here. Placed after the bot reaches the left end.
-    Summons|Summons|Janus1Y|Spot 1 Y|posy|0|Map|janus1Y|Stand on the floor for Sol Janus 1 and press Here. 0 = just climb to the top like before.
-    Summons|Summons|Janus2X|Spot 2 X (middle)|posx|77|Map|janus2X|Stand exactly where Sol Janus 2 should go and press Here. Placed after the drop at the Drop spot.
-    Summons|Summons|Janus2Y|Spot 2 Y|posy|0|Map|janus2Y|Stand on the floor for Sol Janus 2 and press Here. 0 = just climb to the top like before.
-    Summons|Summons|Janus3X|Spot 3 X (right)|posx|150|Map|janus3X|Stand exactly where Sol Janus 3 should go and press Here. Placed after the bot reaches the right end.
-    Summons|Summons|Janus3Y|Spot 3 Y|posy|0|Map|janus3Y|Stand on the floor for Sol Janus 3 and press Here. 0 = just climb to the top like before.
+    Summons|||Summon spots|head
+    Summons|Summons|Janus1X|Spot 1 X (left)|posx|43|Map|janus1X|Stand exactly where summon 1 should go and press Here. Placed after the bot reaches the left end.
+    Summons|Summons|Janus1Y|Spot 1 Y|posy|0|Map|janus1Y|Stand on the floor for summon 1 and press Here. 0 = just climb to the top like before.
+    Summons|Summons|Janus2X|Spot 2 X (middle)|posx|77|Map|janus2X|Stand exactly where summon 2 should go and press Here. Placed after the drop at the Drop spot.
+    Summons|Summons|Janus2Y|Spot 2 Y|posy|0|Map|janus2Y|Stand on the floor for summon 2 and press Here. 0 = just climb to the top like before.
+    Summons|Summons|Janus3X|Spot 3 X (right)|posx|150|Map|janus3X|Stand exactly where summon 3 should go and press Here. Placed after the bot reaches the right end.
+    Summons|Summons|Janus3Y|Spot 3 Y|posy|0|Map|janus3Y|Stand on the floor for summon 3 and press Here. 0 = just climb to the top like before.
     Summons|||Accuracy|head
-    Summons|Summons|PlaceTolerance|Allowed error (px)|num|3|Map|placeTol|How close (in minimap pixels) your dot must be to the spot before Sol Janus is cast. Smaller = more exact but slower.
+    Summons|Summons|PlaceTolerance|Allowed error (px)|num|3|Map|placeTol|How close (in minimap pixels) your dot must be to the spot before the summon is cast. Smaller = more exact but slower.
     Summons|Summons|FineStepMs|Small step length (ms)|num|60|Tm|fineStep|How long each small walking step is when lining up X. Raise it if lining up is slow; lower it if it keeps overshooting.
     Summons|Summons|PlaceSteps|Max small steps|num|30|Lim|place|Safety limit on small steps while lining up one spot.
-    Summons|Summons|PlaceOffTarget|If it can't line up|num|1|Map|placeAnyway|1 = cast Sol Janus anyway where it ended up. 0 = skip this spot (cooldown still starts).
+    Summons|Summons|PlaceOffTarget|If it can't line up|num|1|Map|placeAnyway|1 = cast the summon anyway where it ended up. 0 = skip this spot (cooldown still starts).
 
 
     Advanced|||Key press timing (ms)|head
-    Advanced|Timing|BuffPressMin|Origin / start key, min|num|66|Tm|buffMin|Shortest key hold for Origin and the start keys (milliseconds).
-    Advanced|Timing|BuffPressMax|Origin / start key, max|num|95|Tm|buffMax|Longest key hold for Origin and the start keys (milliseconds).
-    Advanced|Timing|SkillPressMin|Extra skill press, min|num|88|Tm|skillMin|Shortest key hold for attacking skills (milliseconds).
-    Advanced|Timing|SkillPressMax|Extra skill press, max|num|115|Tm|skillMax|Longest key hold for attacking skills (milliseconds).
+    Advanced|Timing|BuffPressMin|Buff / Origin press, min|num|66|Tm|buffMin|Shortest key hold for buffs, Origin, summons and start keys (milliseconds).
+    Advanced|Timing|BuffPressMax|Buff / Origin press, max|num|95|Tm|buffMax|Longest key hold for buffs, Origin, summons and start keys (milliseconds).
+    Advanced|Timing|SkillPressMin|Skill press, min|num|88|Tm|skillMin|Shortest key hold for attacking skills (milliseconds).
+    Advanced|Timing|SkillPressMax|Skill press, max|num|115|Tm|skillMax|Longest key hold for attacking skills (milliseconds).
     Advanced|Timing|OriginWait|Wait after Origin|sec|3.5|Tm|originWait|Pause after casting Origin.
     Advanced|Timing|TapHold|Quick tap hold (ms)|num|0|Tm|tapHold|How long quick taps (Teleport, Attack) are held. If climbing or teleporting doesn't register, try 30-50.
     Advanced|Timing|AttackClimb|Attack while climbing|num|1|Opt|attackClimb|1 = after each teleport up or down, let go of the arrow key and attack (and use ready skills). 0 = just teleport.
@@ -795,8 +815,8 @@ FieldTable() {
     Advanced|Limits|WalkSteps|Walk steps|num|10|Lim|walk|Max steps when walking a short distance.
     Advanced|Limits|LongWalkSteps|Long walk steps|num|30|Lim|longWalk|Max steps when walking a long distance.
     Advanced|Limits|NudgeSteps|Nudge steps|num|30|Lim|nudge|Max small steps when nudging back onto the map.
-    Advanced|Limits|ClimbTries|Summon climb tries|num|4|Lim|climb|Max jumps when climbing to a summon spot with Y = 0 (top floor).
-    Advanced|Limits|IceAgeClimbTries|Summon floor tries|num|8|Lim|climbIceAge|Max teleports up or down to reach a summon spot's floor.
+    Advanced|Limits|ClimbTries|Climb tries|num|4|Lim|climb|Max jumps when climbing to the top floor (for summons with Y = 0 and skills cast from the top).
+    Advanced|Limits|IceAgeClimbTries|Floor-change tries|num|8|Lim|climbIceAge|Max teleports up or down to reach a summon spot's floor or a higher platform.
     Advanced|Limits|DropTries|Drop tries|num|10|Lim|drop|Max drops when coming down.
     )
     return t
@@ -807,14 +827,26 @@ SettingsFields() {
     if IsObject(fields)
         return fields
     fields := []
+    ; The class adds its own rows where the core list has @keys1, @cd1, ...
     t := FieldTable()
+    for _, slot in ["keys1", "keys2", "cd1", "cd2", "map"]
+        t := StrReplace(t, "@" slot, ClassOpt.rows.HasKey(slot) ? ClassOpt.rows[slot] : "")
     Loop, Parse, t, `n, `r
     {
-        if (Trim(A_LoopField) = "")
+        line := Trim(A_LoopField)
+        if (line = "")
             continue
-        p := StrSplit(A_LoopField, "|")
-        fields.Push({tab: p[1], sec: p[2], key: p[3], label: p[4], type: p[5]
-            , def: p[6], store: p[7], prop: p[8], help: p[9]})
+        p := StrSplit(line, "|")
+        f := {tab: p[1], sec: p[2], key: p[3], label: p[4], type: p[5]
+            , def: p[6], store: p[7], prop: p[8], help: p[9]}
+        ; ...and can rename or change the default of any core row,
+        ; e.g. {"Keys/Attack": {label: "Impel", def: "e"}}.
+        ; (Don't name loop variables k/cd/map/tm/...: AutoHotkey ignores case,
+        ; so they'd overwrite the bot's K / CD / Map / Tm objects.)
+        if ClassOpt.override.HasKey(f.sec "/" f.key)
+            for ovName, ovValue in ClassOpt.override[f.sec "/" f.key]
+                f[ovName] := ovValue
+        fields.Push(f)
     }
     return fields
 }
@@ -870,8 +902,9 @@ LoadSettings() {
 OpenSettingsGui() {
     Gui, Set:Destroy
     FieldHwnd := [], HelpByHwnd := {}, lastDotX := "", lastDotY := ""
-    Gui, Set:New, +HwndSetHwnd -MinimizeBox, Bot settings
-    Gui, Set:Font, s9
+    Gui, Set:New, +HwndSetHwnd -MinimizeBox, % "Elquines settings - " ClassDisplay
+    Gui, Set:Color, F7F8FA
+    Gui, Set:Font, s9, Segoe UI
     Gui, Set:Add, Tab3, x8 y8 w604 h470, General|Keys|Skills|Cooldowns|Map|Summons|Advanced
 
     curTab := ""
@@ -886,9 +919,9 @@ OpenSettingsGui() {
             continue
         }
         if (f.type = "head") {
-            Gui, Set:Font, s9 Bold
+            Gui, Set:Font, s9 Bold, Segoe UI
             Gui, Set:Add, Text, x%x% y%y% w280, % f.label
-            Gui, Set:Font, s9 Norm
+            Gui, Set:Font, s9 Norm, Segoe UI
             y += 24
             continue
         }
@@ -918,39 +951,39 @@ OpenSettingsGui() {
     Gui, Set:Add, Text, x320 y125 w280, % "To set a position: stand there in the game, come "
         . "back here and press Here next to the setting.`n"
         . "Bigger X = further right. Bigger Y = further down."
-    Gui, Set:Font, s10 Bold
+    Gui, Set:Font, s10 Bold, Segoe UI
     Gui, Set:Add, Text, x320 y185 w280 h20, Your dot
-    Gui, Set:Font, s9 Norm
+    Gui, Set:Font, s9 Norm, Segoe UI
     Gui, Set:Add, Text, x320 y205 w280 h165 Border hwndhLive, Click into the game to see it.
     LiveHwnd := hLive
-    Gui, Set:Font, s10 Bold
+    Gui, Set:Font, s10 Bold, Segoe UI
     Gui, Set:Add, Text, x320 y378 w280 h20, Bot can't see your dot?
-    Gui, Set:Font, s9 Norm
+    Gui, Set:Font, s9 Norm, Segoe UI
     Gui, Set:Add, Text, x320 y398 w280, % "In the game, put your mouse on your yellow minimap "
         . "dot and press F9 to teach the bot your dot."
     Gui, Set:Add, Button, x320 y435 w135 h24 gSetForgetDot, Forget my dot
     Gui, Set:Add, Text, x462 y439 w140 hwndhDotState
     DotStateHwnd := hDotState
-    Gui, Set:Font, s10 Bold
+    Gui, Set:Font, s10 Bold, Segoe UI
     Gui, Set:Add, Text, x25 y318 w280 h20, Test climbing (in the game)
-    Gui, Set:Font, s9 Norm
+    Gui, Set:Font, s9 Norm, Segoe UI
     Gui, Set:Add, Text, x25 y340 w280, % "In the game press F10 to jump up once, or F11 to drop "
         . "down once. You'll see your Y before and after."
     Gui, Set:Add, Text, x25 y375 w280 h95 Border hwndhTest, No test yet.
     TestHwnd := hTest
     Gui, Set:Tab, Summons
-    Gui, Set:Add, Text, x320 y45 w280, % "Sol Janus is only cast once your dot is within ""Allowed "
+    Gui, Set:Add, Text, x320 y45 w280, % ClassOpt.summonName " is only cast once your dot is within ""Allowed "
         . "error"" of its spot, checking both X and Y.`n`nTo set a spot: stand exactly where you "
-        . "want that Sol Janus, come back here, and press Here next to BOTH its X and its Y.`n`n"
+        . "want that " ClassOpt.summonName ", come back here, and press Here next to BOTH its X and its Y.`n`n"
         . "Y = 0 means: climb to the top floor (X is still lined up)."
-    Gui, Set:Font, s10 Bold
+    Gui, Set:Font, s10 Bold, Segoe UI
     Gui, Set:Add, Text, x320 y200 w280 h20, Your dot
-    Gui, Set:Font, s9 Norm
+    Gui, Set:Font, s9 Norm, Segoe UI
     Gui, Set:Add, Text, x320 y220 w280 h22 Border hwndhLive2, Click into the game to see it.
     LiveHwnd2 := hLive2
-    Gui, Set:Font, s10 Bold
+    Gui, Set:Font, s10 Bold, Segoe UI
     Gui, Set:Add, Text, x320 y255 w280 h20, Last placement
-    Gui, Set:Font, s9 Norm
+    Gui, Set:Font, s9 Norm, Segoe UI
     Gui, Set:Add, Text, x320 y275 w280 h60 Border hwndhPlace, % (lastPlacement = "") ? "None yet. Start the bot to see results here." : lastPlacement
     PlaceHwnd := hPlace
 

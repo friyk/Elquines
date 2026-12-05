@@ -1,0 +1,28 @@
+; =====================================================================
+;  Elquines  (AutoHotkey v1.1)
+;
+;  Run this file (or Elquines.exe). Pick your class in the dropdown at
+;  the top of the window; each class keeps its own settings file
+;  (Lethe.ini, IceLightning.ini, ...).
+;
+;  Adding a class:
+;    1. Copy classes\Lethe.ahk to classes\<Id>.ahk and rename its
+;       functions to <Id>_Install / <Id>_Info / <Id>_Run.
+;    2. Add classes\<Id>.example.ini (its default settings).
+;    3. Add it to the Classes list below and #Include it at the bottom.
+; =====================================================================
+
+#NoEnv
+#SingleInstance, Force
+#InstallKeybdHook
+#MaxThreadsPerHotkey 1
+SendMode Input
+CoordMode, Pixel, Client
+
+; id = file names (classes\<id>.ahk, <id>.ini), name = shown in the dropdown.
+global Classes := [{id: "Lethe", name: "Lethe"}
+    , {id: "IceLightning", name: "Ice/Lightning"}]
+
+#Include %A_ScriptDir%\lib\Core.ahk
+#Include %A_ScriptDir%\classes\Lethe.ahk
+#Include %A_ScriptDir%\classes\IceLightning.ahk
