@@ -7,9 +7,11 @@
 ;  from lib\Core.ahk.
 ; =====================================================================
 
-; Unpacks Ice/Lightning's example settings (used for the first run).
+; Ice/Lightning's settings are IceLightning.ini, next to Elquines.ahk. The .exe carries
+; a copy and puts it back if it's missing.
 IceLightning_Install() {
-    FileInstall, classes\IceLightning.example.ini, %A_ScriptDir%\Assets\IceLightning.example.ini, 1
+    if (A_IsCompiled && !FileExist(A_ScriptDir "\IceLightning.ini"))
+        FileInstall, IceLightning.ini, %A_ScriptDir%\IceLightning.ini, 0
 }
 
 ; summonName: what the summon is called in messages.

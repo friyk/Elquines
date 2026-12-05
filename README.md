@@ -18,8 +18,10 @@ Run **`Elquines.ahk`** and pick your class in the dropdown at the top of the win
 Every class shares the same core: the window, Settings, map and floors, dot finding, summon
 placement, alarms and timers all live in `lib/Core.ahk`, so a fix or new feature there
 reaches every class at once. A class only adds its own skills and lap
-(`classes/<Class>.ahk`). Each class keeps its **own settings file**, so you can calibrate them
-separately, and the app remembers which class you picked (`Elquines.ini`).
+(`classes/<Class>.ahk`). Each class has its **own settings file** (`Lethe.ini`,
+`IceLightning.ini`), included in the repo and ready to use: pick the class and press Start, or
+change anything with the **Settings** and **Map** buttons first. The app remembers which class
+you picked (`Elquines.ini`).
 
 Most of this README applies to every class. Lethe is used for the examples; see
 [Ice/Lightning](#icelightning) for what's different there, and
@@ -113,12 +115,12 @@ Most of this README applies to every class. Lethe is used for the examples; see
 ```
 Elquines/
 ├─ Elquines.ahk               the app: run this
+├─ Lethe.ini                  Lethe's settings (edit with Settings / Map)
+├─ IceLightning.ini           Ice/Lightning's settings
 ├─ lib/Core.ahk               everything shared by all classes
 ├─ classes/
 │  ├─ Lethe.ahk               Lethe's labels, defaults and lap
-│  ├─ Lethe.example.ini       default Lethe settings
-│  ├─ IceLightning.ahk        Ice/Lightning's skills, buffs and lap
-│  └─ IceLightning.example.ini
+│  └─ IceLightning.ahk        Ice/Lightning's skills, buffs and lap
 ├─ Monitor.exe                finds your keyboard's ID
 ├─ README.md
 ├─ Assets/Lib/                Interception wrapper DLLs (needed)
@@ -140,9 +142,8 @@ Elquines/
 Not in the repo:
 - `DSFx64Runtime.msi`, a Microsoft runtime the driver sometimes needs. Get it from Microsoft,
   or from whoever gave you the bot, and put it in `setup/`.
-- Created when you use the app: `Lethe.ini` / `IceLightning.ini` (your settings, made from the
-  class's example on first run), `Elquines.ini` (which class you picked), `mydot.bmp` (your dot,
-  from F9, shared by all classes), and copies of the pictures in `Assets/`.
+- Created when you use the app: `Elquines.ini` (which class you picked), `mydot.bmp` (your
+  dot, from F9, shared by all classes), and copies of the pictures in `Assets/`.
 
 ---
 
@@ -150,9 +151,9 @@ Not in the repo:
 
 1. Get the files: on GitHub, **Code → Download ZIP** and unzip it, or `git clone` the repo.
    Put the folder somewhere you can write to, e.g. `C:\Elquines`. Any folder name works;
-   avoid `Program Files`. Already set up elsewhere? Copy your `Lethe.ini` / `IceLightning.ini`
-   (or old `Settings.ini`), `Elquines.ini` and `mydot.bmp` into the new folder to keep your
-   calibration.
+   avoid `Program Files`. Already set up elsewhere? Copy your `mydot.bmp` (if you made one)
+   into the new folder, and your own `Lethe.ini` / `IceLightning.ini` if they differ from the
+   ones in the repo.
 2. Install **AutoHotkey v1.1**.
 3. Right-click `setup\Unblocker.ps1` → **Run with PowerShell**.
 4. Right-click `setup\Interception\command line installer\Install.bat` → **Run as administrator**.
@@ -160,8 +161,8 @@ Not in the repo:
 5. Run `Monitor.exe`, tick each keyboard, press a few keys, and note the **ID** that shows
    them. Close Monitor.
 6. Double-click **`Elquines.ahk`**. In the window, pick your **Class** and your **Keyboard**
-   ID (1–10). The first time you use a class it creates that class's settings file from its
-   example.
+   ID (1–10). The class's settings file is already there; adjust it with **Map** and
+   **Settings** (see [Calibration](#calibration)).
 
 ---
 
@@ -330,26 +331,32 @@ Notepad (then press Reload).
 
 When it runs the way you want: right-click **`Elquines.ahk`** → **Compile Script** (or use
 Ahk2Exe with the **v1.1 U64** base file). One `Elquines.exe` contains every class: the core,
-the class files, the `media` pictures and each class's example settings are packed into it, so
-those folders must be next to `Elquines.ahk` while compiling.
+the class files, the `media` pictures and each class's `.ini` are packed into it, so those
+files must be next to `Elquines.ahk` while compiling.
 
 Keep `Elquines.exe` in the same folder: it needs `Assets/Lib` next to it, and it uses the same
-settings files as the script (`Lethe.ini`, `IceLightning.ini`). It never overwrites existing
-settings.
+settings files as the script (`Lethe.ini`, `IceLightning.ini`). If one is missing it puts back
+the copy packed inside it; it never overwrites existing settings.
 
 ---
 
 ## Updating
 
-Replace `Elquines.ahk` and the `lib` and `classes` folders (or just `Elquines.exe`). Keep your
-own settings files (`Lethe.ini`, `IceLightning.ini`), `Elquines.ini` and `mydot.bmp`; they
-hold your calibration. New settings fall back to sensible defaults if they're missing from
-your file.
+With git: `git pull` in the folder. If you've changed a class's `.ini` and the update changes
+it too, git refuses the pull; keep your settings and still update with:
 
-Coming from an older version that used one `Settings.ini`? Nothing to do: the first time a
-class starts without its own `.ini`, it copies `Settings.ini` to `Lethe.ini` /
-`IceLightning.ini`. If you use both classes, check each one's settings afterwards, since both
-start from that same file.
+```
+git stash
+git pull
+git stash pop
+```
+
+Without git: replace `Elquines.ahk` and the `lib` and `classes` folders (or just
+`Elquines.exe`), and only take a new `.ini` if you want its settings. Keep `Elquines.ini` and
+`mydot.bmp`. New settings fall back to sensible defaults if they're missing from your file.
+
+Coming from an older version that used one `Settings.ini`? Copy it over the class's file
+(`Lethe.ini` or `IceLightning.ini`); the settings inside are the same.
 
 ---
 
@@ -363,7 +370,8 @@ start from that same file.
 3. In `<Id>_Run()`: write the lap, using the core's helpers (`WalkLeftTo`, `WalkRightTo`,
    `DropDown`, `ClimbUp`, `PlaceJanus`, `AttackStep`, `Cast`, `StartCooldown`...). Optional:
    `<Id>_BeforeStart()` for buffs before Origin at start.
-4. Add `classes/<Id>.example.ini` with its default settings.
+4. Add `<Id>.ini` next to `Elquines.ahk` with its settings (start from a copy of `Lethe.ini`),
+   and in `<Id>_Install()` change the file name to it.
 5. In `Elquines.ahk`, add it to the `Classes` list and `#Include` its file.
 
 Everything else (window, Settings, map, floors, alarms...) works for it automatically.

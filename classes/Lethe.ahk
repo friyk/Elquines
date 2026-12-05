@@ -6,9 +6,11 @@
 ;  summons, alarms...) comes from lib\Core.ahk.
 ; =====================================================================
 
-; Unpacks Lethe's example settings (used for the first run).
+; Lethe's settings are Lethe.ini, next to Elquines.ahk. The .exe carries
+; a copy and puts it back if it's missing.
 Lethe_Install() {
-    FileInstall, classes\Lethe.example.ini, %A_ScriptDir%\Assets\Lethe.example.ini, 1
+    if (A_IsCompiled && !FileExist(A_ScriptDir "\Lethe.ini"))
+        FileInstall, Lethe.ini, %A_ScriptDir%\Lethe.ini, 0
 }
 
 ; summonName: what the summon is called in messages.

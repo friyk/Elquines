@@ -7,7 +7,7 @@
 ;  only adds its own skills, labels and lap. See classes\Lethe.ahk.
 ;
 ;  A class file provides (functions named <ClassId>_...):
-;    _Install()     FileInstall its example settings into Assets
+;    _Install()     the .exe unpacks its <ClassId>.ini if it's missing
 ;    _Info()        summon name, extra settings rows, label/default overrides
 ;    _BeforeStart() optional: buffs etc. before Origin at start
 ;    _Run()         the lap, repeated forever
@@ -52,15 +52,10 @@ global MapEd := {}, MapEdHwnd := 0, LastGameHwnd := 0
 ; =====================================================================
 SetWorkingDir %A_ScriptDir%
 FileCreateDir, %A_ScriptDir%\Assets
-; First run of a class: start from its example settings. Older setups used
-; one Settings.ini, so that is carried over instead if it's there.
-ClassFn("Install")                  ; unpacks <Class>.example.ini into Assets
-if !FileExist(SettingsFile) {
-    if FileExist(A_ScriptDir "\Settings.ini")
-        FileCopy, %A_ScriptDir%\Settings.ini, %SettingsFile%
-    else
-        FileCopy, %A_ScriptDir%\Assets\%ClassId%.example.ini, %SettingsFile%
-}
+; Each class's settings file (Lethe.ini, IceLightning.ini...) comes with the
+; app, ready to use and edit (Settings / Map buttons). The .exe carries a
+; copy and puts it back if it's missing.
+ClassFn("Install")
 ; Pictures/sounds (in the media folder) are packed into the .exe when
 ; compiled, and unpacked into Assets here.
 FileInstall, media\meMSEA.png, %A_ScriptDir%\Assets\me.png, 1
