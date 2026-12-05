@@ -10,7 +10,7 @@ Keys are sent through the Interception keyboard driver.
 
 Run **`Elquines.ahk`** and pick your class in the dropdown at the top of the window.
 
-| Class | Settings file | Status |
+| Class | Class settings file | Status |
 |---|---|---|
 | Lethe | `Lethe.ini` | Ready |
 | Ice/Lightning | `IceLightning.ini` | Ready |
@@ -18,10 +18,18 @@ Run **`Elquines.ahk`** and pick your class in the dropdown at the top of the win
 Every class shares the same core: the window, Settings, map and floors, dot finding, summon
 placement, alarms and timers all live in `lib/Core.ahk`, so a fix or new feature there
 reaches every class at once. A class only adds its own skills and lap
-(`classes/<Class>.ahk`). Each class has its **own settings file** (`Lethe.ini`,
-`IceLightning.ini`), included in the repo and ready to use: pick the class and press Start, or
-change anything with the **Settings** and **Map** buttons first. The app remembers which class
-you picked (`Elquines.ini`).
+(`classes/<Class>.ahk`).
+
+Settings are split in two files, both included in the repo and ready to use: pick the class
+and press Start, or change anything with the **Settings** and **Map** buttons first.
+
+| File | Holds | Used by |
+|---|---|---|
+| `General.ini` | Keyboard ID, your Start/Pause hotkeys, arrow keys, **Sol Janus** (key, cooldown, 3 spots), the **map** (ends, edges, lap end, drop spot, floors), pet / random key / pop-ups, EXP items, Advanced (timing, screen search, alarms, limits) | Every class: set it once |
+| `<Class>.ini` | The class's own keys (Teleport, main attack, Origin, its skills and buffs), start keys, extra skills, their cooldowns, and the class's own map spots | That class only |
+
+Hover over a setting in the Settings window to see which file it's in. The app remembers which
+class you picked (`Elquines.ini`).
 
 Most of this README applies to every class. Lethe is used for the examples; see
 [Ice/Lightning](#icelightning) for what's different there, and
@@ -47,6 +55,7 @@ Most of this README applies to every class. Lethe is used for the examples; see
 - [Settings reference](#settings-reference)
 - [Making an .exe](#making-an-exe)
 - [Updating](#updating)
+- [Versions](#versions)
 - [Adding a class](#adding-a-class)
 - [Troubleshooting](#troubleshooting)
 - [Credits](#credits)
@@ -97,7 +106,8 @@ Most of this README applies to every class. Lethe is used for the examples; see
 - Live "Your dot" readout that says what the bot would do from where you stand.
 - **F10 / F11** in-game tests: one jump up / one drop down, showing Y before and after.
 - Checks values before saving, and shows "(not saved yet)" when you've changed something.
-- Everything is stored in the class's own `.ini` file, so changes don't need recompiling.
+- Everything is stored in `.ini` files (`General.ini` for what every class shares, plus the
+  class's own), so changes don't need recompiling.
 
 ---
 
@@ -115,8 +125,9 @@ Most of this README applies to every class. Lethe is used for the examples; see
 ```
 Elquines/
 ├─ Elquines.ahk               the app: run this
-├─ Lethe.ini                  Lethe's settings (edit with Settings / Map)
-├─ IceLightning.ini           Ice/Lightning's settings
+├─ General.ini                settings every class shares: keyboard, Sol Janus, map...
+├─ Lethe.ini                  Lethe's own keys, skills and cooldowns
+├─ IceLightning.ini           Ice/Lightning's own keys, skills, buffs and spots
 ├─ lib/Core.ahk               everything shared by all classes
 ├─ classes/
 │  ├─ Lethe.ahk               Lethe's labels, defaults and lap
@@ -152,8 +163,8 @@ Not in the repo:
 1. Get the files: on GitHub, **Code → Download ZIP** and unzip it, or `git clone` the repo.
    Put the folder somewhere you can write to, e.g. `C:\Elquines`. Any folder name works;
    avoid `Program Files`. Already set up elsewhere? Copy your `mydot.bmp` (if you made one)
-   into the new folder, and your own `Lethe.ini` / `IceLightning.ini` if they differ from the
-   ones in the repo.
+   into the new folder, and your own `General.ini` / `Lethe.ini` / `IceLightning.ini` if they
+   differ from the ones in the repo.
 2. Install **AutoHotkey v1.1**.
 3. Right-click `setup\Unblocker.ps1` → **Run with PowerShell**.
 4. Right-click `setup\Interception\command line installer\Install.bat` → **Run as administrator**.
@@ -161,8 +172,9 @@ Not in the repo:
 5. Run `Monitor.exe`, tick each keyboard, press a few keys, and note the **ID** that shows
    them. Close Monitor.
 6. Double-click **`Elquines.ahk`**. In the window, pick your **Class** and your **Keyboard**
-   ID (1–10). The class's settings file is already there; adjust it with **Map** and
-   **Settings** (see [Calibration](#calibration)).
+   ID (1–10). The settings files are already there; adjust them with **Map** and
+   **Settings** (see [Calibration](#calibration)). The map and Sol Janus spots are shared, so
+   you only calibrate them once for every class.
 
 ---
 
@@ -253,20 +265,22 @@ tools, alarms and controls as Lethe. What's different:
 | PgDn | Shower | From the upper platform at the Shower spot |
 | F | Ice Age | From the platform on the way back |
 | B | Origin | At the start of a lap, when ready |
-| 9 | Janus | At the 3 summon spots (Summons tab) |
+| 9 | Sol Janus (shared, `General.ini`) | At the 3 Sol Janus spots (Summons tab) |
 | 2 / 1 | Spider / Seren | On a timer |
 | T | Blizzard | On a timer |
-| , and Z | Pet food, random anti-idle key | On a timer |
+
+Pet food and the random anti-idle key are shared settings (`General.ini`) and off ("none") by
+default; set them on the Keys tab if you want them.
 
 Infinity is a passive now, so the bot doesn't press it.
 
 **Extra map spots:** Summon / Snow spot, Thunder spot (instead of Drop spot), Shower spot and
 Ice Age spot. Set them in the Map editor, or stand at each and press **Here**.
 
-**One lap:** Origin → walk to the left end → Janus 1 → D summons and Snow → Thunder from the
-bottom floor → Janus 2 → Shower from the platform → right end → Janus 3 → Ice Age on the way
-back → lap end. Each skill only runs when it's off cooldown; buffs run on their own timers.
-Unlike Lethe, it drops back to the bottom floor after placing each Janus.
+**One lap:** Origin → walk to the left end → Sol Janus 1 → D summons and Snow → Thunder from
+the bottom floor → Sol Janus 2 → Shower from the platform → right end → Sol Janus 3 → Ice Age
+on the way back → lap end. Each skill only runs when it's off cooldown; buffs run on their own
+timers. Unlike Lethe, it drops back to the bottom floor after placing each Sol Janus.
 
 ---
 
@@ -313,7 +327,7 @@ The "minimap" area is the top-left corner of the game window, 400 × 300 by defa
 
 | Tab | What's there |
 |---|---|
-| **General** | Keyboard ID, setup name, start and pause hotkeys |
+| **General** | Keyboard ID, start and pause hotkeys |
 | **Keys** | Movement keys, Teleport, Impel, Origin, Sol Janus, pet, random key, close pop-ups, EXP items |
 | **Skills** | Summons (start keys), waits before start and before R, extra skills (name, key, cooldown) |
 | **Cooldowns** | Origin, Sol Janus, pet, random-key gap, EXP items |
@@ -321,9 +335,9 @@ The "minimap" area is the top-left corner of the game window, 400 × 300 by defa
 | **Summons** | The 3 Sol Janus spots (X and Y), allowed error, small-step settings |
 | **Advanced** | Key timing, attack while climbing, screen and minimap search area, dot match looseness, alarm timings, safety limits |
 
-Hover over any setting in the window for a one-line explanation. All values live in
-the class's settings file (`Lethe.ini`, `IceLightning.ini`), which you can also edit in
-Notepad (then press Reload).
+Hover over any setting in the window for a one-line explanation and which file it's saved
+in: `General.ini` (shared by every class) or the class's own (`Lethe.ini`,
+`IceLightning.ini`). **Open in Notepad** opens both; after editing them, press Reload.
 
 ---
 
@@ -331,19 +345,19 @@ Notepad (then press Reload).
 
 When it runs the way you want: right-click **`Elquines.ahk`** → **Compile Script** (or use
 Ahk2Exe with the **v1.1 U64** base file). One `Elquines.exe` contains every class: the core,
-the class files, the `media` pictures and each class's `.ini` are packed into it, so those
-files must be next to `Elquines.ahk` while compiling.
+the class files, the `media` pictures and the `.ini` files are packed into it, so those files
+must be next to `Elquines.ahk` while compiling.
 
 Keep `Elquines.exe` in the same folder: it needs `Assets/Lib` next to it, and it uses the same
-settings files as the script (`Lethe.ini`, `IceLightning.ini`). If one is missing it puts back
-the copy packed inside it; it never overwrites existing settings.
+settings files as the script (`General.ini`, `Lethe.ini`, `IceLightning.ini`). If one is
+missing it puts back the copy packed inside it; it never overwrites existing settings.
 
 ---
 
 ## Updating
 
-With git: `git pull` in the folder. If you've changed a class's `.ini` and the update changes
-it too, git refuses the pull; keep your settings and still update with:
+With git: `git pull` in the folder. If you've changed an `.ini` and the update changes it
+too, git refuses the pull; keep your settings and still update with:
 
 ```
 git stash
@@ -355,8 +369,23 @@ Without git: replace `Elquines.ahk` and the `lib` and `classes` folders (or just
 `Elquines.exe`), and only take a new `.ini` if you want its settings. Keep `Elquines.ini` and
 `mydot.bmp`. New settings fall back to sensible defaults if they're missing from your file.
 
-Coming from an older version that used one `Settings.ini`? Copy it over the class's file
-(`Lethe.ini` or `IceLightning.ini`); the settings inside are the same.
+Coming from an older version that kept everything in one file (`Settings.ini`, or a
+`Lethe.ini` / `IceLightning.ini` from before v2.4)? Copy it over the class's file for the
+class's own keys and skills. The shared settings (map, floors, Sol Janus, keyboard...) now come
+from `General.ini`, so copy those values across into it, or set them again with **Map** and
+**Settings**. (A setting missing from `General.ini` is still read from the class's file.)
+
+---
+
+## Versions
+
+Releases are tagged on GitHub as **vX.Y**:
+
+- **X** goes up when a class is added (v2 = Ice/Lightning joined Lethe, v3 = the next class...).
+- **Y** goes up for everything else: UI tweaks, settings-file changes, repo layout, bug fixes.
+
+The version you're running is shown in the main window's title. See the
+[Releases](https://github.com/friyk/Elquines/releases) page for what changed in each.
 
 ---
 
@@ -370,9 +399,11 @@ Coming from an older version that used one `Settings.ini`? Copy it over the clas
 3. In `<Id>_Run()`: write the lap, using the core's helpers (`WalkLeftTo`, `WalkRightTo`,
    `DropDown`, `ClimbUp`, `PlaceJanus`, `AttackStep`, `Cast`, `StartCooldown`...). Optional:
    `<Id>_BeforeStart()` for buffs before Origin at start.
-4. Add `<Id>.ini` next to `Elquines.ahk` with its settings (start from a copy of `Lethe.ini`),
-   and in `<Id>_Install()` change the file name to it.
-5. In `Elquines.ahk`, add it to the `Classes` list and `#Include` its file.
+4. Add `<Id>.ini` next to `Elquines.ahk` with the class's own settings (start from a copy of
+   `Lethe.ini`), and in `<Id>_Install()` change the file name to it. Shared settings (map,
+   Sol Janus, keyboard...) already come from `General.ini`.
+5. In `Elquines.ahk`, add it to the `Classes` list and `#Include` its file, and bump the
+   version to the next whole number (see [Versions](#versions)).
 
 Everything else (window, Settings, map, floors, alarms...) works for it automatically.
 

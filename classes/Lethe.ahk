@@ -21,8 +21,6 @@ Lethe_Info() {
         , dropAfterSummon: false
         , rows: {}
         , override: {"Keys/Attack": {label: "Impel", def: "e"}
-            , "Keys/Janus": {label: "Sol Janus"}
-            , "Cooldowns/Janus": {label: "Sol Janus", help: "Seconds before Sol Janus is placed again."}
             , "Skills/Start1": {label: "Summons", def: "r", help: "Pressed once when the bot starts and every time it resumes (R)."}
             , "Skills/Extra1Name": {def: "Q skill (20s)"}, "Skills/Extra1Key": {def: "q"}
             , "Skills/Extra2Name": {def: "W skill (20s)"}, "Skills/Extra2Key": {def: "w"}

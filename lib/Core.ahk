@@ -34,7 +34,11 @@ if (ClassDisplay = "")
     ClassId := Classes[1].id, ClassDisplay := Classes[1].name
 ClassOpt := ClassFn("Info")
 
-; Each class keeps its own settings file: Lethe.ini, IceLightning.ini, ...
+; Settings that are the same for every class (keyboard, hotkeys, Sol Janus,
+; map, EXP items, alarms, Advanced) are in General.ini, shared by all classes.
+; The class's own keys, skills and cooldowns are in Lethe.ini, IceLightning.ini...
+; (see SettingFile() for the exact split).
+global GeneralFile := A_ScriptDir "\General.ini"
 global SettingsFile := A_ScriptDir "\" ClassId ".ini"
 global K := {}, HK := {}, CD := {}, Tm := {}, Map := {}, Scr := {}, Chk := {}, Lim := {}
 global Ready := {}
@@ -52,9 +56,11 @@ global MapEd := {}, MapEdHwnd := 0, LastGameHwnd := 0
 ; =====================================================================
 SetWorkingDir %A_ScriptDir%
 FileCreateDir, %A_ScriptDir%\Assets
-; Each class's settings file (Lethe.ini, IceLightning.ini...) comes with the
-; app, ready to use and edit (Settings / Map buttons). The .exe carries a
-; copy and puts it back if it's missing.
+; General.ini and each class's file (Lethe.ini, IceLightning.ini...) come with
+; the app, ready to use and edit (Settings / Map buttons). The .exe carries
+; copies and puts one back if it's missing.
+if (A_IsCompiled && !FileExist(GeneralFile))
+    FileInstall, General.ini, %A_ScriptDir%\General.ini, 0
 ClassFn("Install")
 ; Pictures/sounds (in the media folder) are packed into the .exe when
 ; compiled, and unpacked into Assets here.
@@ -106,7 +112,7 @@ Gui, Add, Checkbox, xm y+10 gOnExpToggle vExpBox, EXP items
 Gui, Add, DropDownList, x+8 yp-4 w64 gOnExpTimer vExpTimer, 30m||15m
 GuiControl, ChooseString, ClassPick, % ClassDisplay
 GuiControl, ChooseString, KbPick, % hid
-Gui, Show, x25 y560 NoActivate AutoSize, % "Elquines - " ClassDisplay
+Gui, Show, x25 y560 NoActivate AutoSize, % "Elquines " AppVersion " - " ClassDisplay
 SetStatus("Stopped")
 
 Gosub, OnAlarmToggle
@@ -138,7 +144,7 @@ return
 
 OnPickKeyboard:
     GuiControlGet, hid,, KbPick
-    IniWrite, %hid%, %SettingsFile%, General, KeyboardID
+    IniWrite, %hid%, %GeneralFile%, General, KeyboardID
 return
 
 ; Switching class remembers the choice and restarts with that class's
@@ -701,7 +707,7 @@ FieldTable() {
     Keys|||Attacks|head
     Keys|Keys|Attack|Main attack|key|q|K|Attack|Used constantly while walking.
     Keys|Keys|Origin|Origin|okey|b|K|Origin|Cast first when the bot starts, then whenever it is ready at the start of a lap.
-    Keys|Keys|Janus|Summon|okey|none|K|Janus|Placed at the 3 summon spots (Summons tab) whenever its cooldown is ready.
+    Keys|Keys|Janus|Sol Janus|okey|none|K|Janus|Placed at the 3 Sol Janus spots (Summons tab) whenever its cooldown is ready.
     @keys1
     Keys||||col
     @keys2
@@ -745,7 +751,7 @@ FieldTable() {
     Skills|Skills|Extra6Cooldown|Skill 6 cooldown|sec|60|CD|extra6|Seconds between uses.
     Cooldowns|||Skills|head
     Cooldowns|Cooldowns|Origin|Origin|sec|338|CD|origin|Seconds before Origin is used again.
-    Cooldowns|Cooldowns|Janus|Summon|sec|110|CD|janus|Seconds before the summon is placed again.
+    Cooldowns|Cooldowns|Janus|Sol Janus|sec|110|CD|janus|Seconds before Sol Janus is placed again.
     @cd1
     Cooldowns||||col
     @cd2
@@ -852,10 +858,35 @@ SettingsFields() {
     return fields
 }
 
+; Which file a setting lives in. Shared (General.ini): anything that's the
+; same whatever class you play. Everything else: the class's own file.
+SettingFile(section, key) {
+    static shared := ""
+    if !IsObject(shared) {
+        shared := {}
+        list := "General Hotkeys Summons Timing Screen Checks Limits"
+            . " Keys/Left Keys/Right Keys/Up Keys/Down Keys/Janus Keys/RandomKey Keys/Pet"
+            . " Keys/CloseWindow Keys/ExpAccu1 Keys/ExpAccu2 Keys/ExpBuff1 Keys/ExpBuff2"
+            . " Keys/ExpBuff3 Keys/DoubleExp"
+            . " Cooldowns/Janus Cooldowns/Pet Cooldowns/RandomKeyMin Cooldowns/RandomKeyMax"
+            . " Cooldowns/ExpAccu Cooldowns/ExpBuff Cooldowns/DoubleExpShort Cooldowns/DoubleExpLong"
+            . " Map/LeftEnd Map/LeftNudge Map/RightEnd Map/RightNudge Map/ReturnX Map/ThunderSpotX"
+            . " Map/TopFloorY Map/BottomFloorY Map/LowerFloorY Map/UpperFloorY"
+        Loop, Parse, list, %A_Space%
+            shared[A_LoopField] := true
+    }
+    return (shared.HasKey(section) || shared.HasKey(section "/" key)) ? GeneralFile : SettingsFile
+}
+
 Setting(section, key, def) {
-    IniRead, value, % SettingsFile, % section, % key, % def
+    static missing := "<missing>"
+    file := SettingFile(section, key)
+    IniRead, value, %file%, %section%, %key%, %missing%
+    ; Not in General.ini yet? Older setups kept everything in the class's file.
+    if (value = missing && file = GeneralFile)
+        IniRead, value, %SettingsFile%, %section%, %key%, %missing%
     value := Trim(value)
-    return (value = "") ? def : value
+    return (value = missing || value = "") ? def : value
 }
 
 LoadSettings() {
@@ -932,6 +963,7 @@ OpenSettingsGui() {
         Gui, Set:Add, Edit, x%ex% y%ey% w80 h21 hwndhEdit, % value
         FieldHwnd[i] := hEdit
         help := f.help (f.type = "okey" ? " Type none (or clear the box) if your class doesn't use it." : "")
+            . (SettingFile(f.sec, f.key) = GeneralFile ? " (Shared by every class: General.ini)" : " (" ClassDisplay " only: " ClassId ".ini)")
         HelpByHwnd[hLabel + 0] := help, HelpByHwnd[hEdit + 0] := help
         isKey := (f.type = "key" || f.type = "okey")
         if (isKey || f.type = "posx" || f.type = "posy") {
@@ -1036,6 +1068,7 @@ SetDefaults:
 return
 
 SetNotepad:
+    Run, notepad.exe "%GeneralFile%"
     Run, notepad.exe "%SettingsFile%"
 return
 
@@ -1135,17 +1168,17 @@ SaveSettingsGui() {
     ; Keep the old climb/drop numbers in the file in step with the floors.
     if (topV > 0 && bottomV > 0) {
         FloorLines(topV, bottomV, climbLine, dropLine)
-        IniWrite, %climbLine%, %SettingsFile%, Map, LowerFloorY
-        IniWrite, %dropLine%, %SettingsFile%, Map, UpperFloorY
+        IniWrite, %climbLine%, %GeneralFile%, Map, LowerFloorY
+        IniWrite, %dropLine%, %GeneralFile%, Map, UpperFloorY
     }
     failed := 0
     for i, v in values {
-        IniWrite, % v, % SettingsFile, % fields[i].sec, % fields[i].key
+        IniWrite, % v, % SettingFile(fields[i].sec, fields[i].key), % fields[i].sec, % fields[i].key
         if ErrorLevel
             failed++
     }
     if (failed) {
-        MsgBox, 16, Couldn't save, % "Couldn't write " failed " setting(s) to:`n" SettingsFile
+        MsgBox, 16, Couldn't save, % "Couldn't write " failed " setting(s) to:`n" GeneralFile "`n" SettingsFile
             . "`n`nThe file may be read-only, or the folder protected (like Program Files). "
             . "Right-click the .ini file > Properties > untick Read-only, or move the bot folder "
             . "somewhere like C:\Elquines. Nothing was reloaded."
@@ -1587,10 +1620,10 @@ MapEdSave() {
     topV := 0, bottomV := 0
     for _, it in MapEd.items {
         if (it.kind = "pt") {
-            IniWrite, % it.vx, %SettingsFile%, % it.fx.sec, % it.fx.key
-            IniWrite, % (it.yZero ? 0 : it.vy), %SettingsFile%, % it.fy.sec, % it.fy.key
+            IniWrite, % it.vx, % SettingFile(it.fx.sec, it.fx.key), % it.fx.sec, % it.fx.key
+            IniWrite, % (it.yZero ? 0 : it.vy), % SettingFile(it.fy.sec, it.fy.key), % it.fy.sec, % it.fy.key
         } else if !(it.kind = "y" && it.unset) {
-            IniWrite, % it.value, %SettingsFile%, % it.f.sec, % it.f.key
+            IniWrite, % it.value, % SettingFile(it.f.sec, it.f.key), % it.f.sec, % it.f.key
             if (it.f.key = "TopFloorY")
                 topV := it.value
             if (it.f.key = "BottomFloorY")
@@ -1600,8 +1633,8 @@ MapEdSave() {
     ; Keep the old climb/drop numbers in step, like the Settings window does.
     if (topV > 0 && bottomV > 0) {
         FloorLines(topV, bottomV, climbLine, dropLine)
-        IniWrite, %climbLine%, %SettingsFile%, Map, LowerFloorY
-        IniWrite, %dropLine%, %SettingsFile%, Map, UpperFloorY
+        IniWrite, %climbLine%, %GeneralFile%, Map, LowerFloorY
+        IniWrite, %dropLine%, %GeneralFile%, Map, UpperFloorY
     }
     ; An open Settings window still has the old numbers: close it so it
     ; can't save them back over these.

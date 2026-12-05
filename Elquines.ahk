@@ -19,6 +19,10 @@
 SendMode Input
 CoordMode, Pixel, Client
 
+; vX.Y: X goes up when a class is added, Y for every other change
+; (UI, settings files, repo layout, bug fixes). Matches the GitHub release tag.
+global AppVersion := "v2.4"
+
 ; id = file names (classes\<id>.ahk, <id>.ini), name = shown in the dropdown.
 global Classes := [{id: "Lethe", name: "Lethe"}
     , {id: "IceLightning", name: "Ice/Lightning"}]

@@ -57,15 +57,11 @@ IceLightning_Info() {
     Map|Map|ShowerSpotX|Shower spot|posx|120|Map|showerSpotX|Where Shower is cast (from the upper platform).
     Map|Map|IceAgeSpotX|Ice Age spot|posx|150|Map|iceAgeSpotX|Where Ice Age is cast on the way back.
     )
-    return {summonName: "Janus"
+    return {summonName: "Sol Janus"
         , dropAfterSummon: true
         , rows: {keys1: keys1, keys2: keys2, cd1: cd1, cd2: cd2, map: mapRows}
-        , override: {"Keys/Janus": {label: "Janus", def: "9"}
-            , "Cooldowns/Janus": {label: "Janus", help: "Seconds before Janus is placed again."}
-            , "Map/ThunderSpotX": {label: "Thunder spot", help: "Where the bot drops to the bottom floor and casts Thunder."}
-            , "Skills/StartKeyDelay": {def: "5"}
-            , "Keys/RandomKey": {def: "z"}
-            , "Keys/Pet": {def: ","}}}
+        , override: {"Map/ThunderSpotX": {label: "Thunder spot", help: "Where the bot drops to the bottom floor and casts Thunder."}
+            , "Skills/StartKeyDelay": {def: "5"}}}
 }
 
 ; Before Origin at start: start the buff timers and arm the class skills.
