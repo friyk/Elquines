@@ -68,8 +68,10 @@ Most of this README applies to every class. Lethe is used for the examples; see
 - Pick the **class** and **keyboard** from dropdowns; the class is remembered.
 - A status tag shows **STOPPED / RUNNING / PAUSED**.
 - Start, Pause, Settings, Map and Reload buttons, with the hotkeys shown on them.
-- **Map editor**: a picture of your minimap with draggable lines for the turn-around points,
-  drop and skill spots, floors and summon spots. Save and the bot uses them straight away.
+- **Map panel** (opens inside the main window): a picture of your minimap with every map
+  position drawn on it. Pick a line and drag it, click its spot, or nudge it with the arrow
+  keys; pick Sol Janus 1, 2 or 3 and click where it goes. Save and the bot uses them straight
+  away.
 
 **Movement**
 - Finds your character by its **yellow minimap dot**, with automatic match loosening and an
@@ -180,21 +182,29 @@ Not in the repo:
 
 ## Calibration
 
-### Map editor (easiest)
+### Map panel (easiest)
 
-Click **Map** in the main window. It takes a picture of your minimap from the game (2× bigger)
-and draws every position on it:
+Click **Map >>** in the main window. The window widens to show the Map panel: a picture of
+your minimap taken from the game (up to 2× bigger), with every position drawn on it, and a
+list of the values on the left.
 
-- **Vertical lines**: left end, left edge, right end, right edge, lap end, drop spot, and the
-  class's own skill spots.
-- **Horizontal lines**: top floor and bottom floor.
-- **White squares**: the 3 summon spots.
+- **Coloured vertical lines**: left end, left edge, right end, right edge, lap end, drop spot,
+  and the class's own skill spots.
+- **Blue horizontal lines**: top floor and bottom floor.
+- **Numbered circles**: Sol Janus 1, 2 and 3.
 
-Drag each one onto the right place on the picture, then press **Save**: the bot uses the new
-positions straight away, no reload needed. The list on the right shows each value. To retake
-the picture (e.g. after moving the camera or your character), press **F12** in the game or
-**New picture**. MapleStory must be open in Windowed or Borderless mode with the minimap
-visible.
+To move a **line**: select it, either in the list or by clicking it on the picture. Then drag
+it, click where it should go, or use the **arrow keys** (Left / Right for vertical lines,
+Up / Down for floors; hold **Shift** to move 5 at a time). **Esc** deselects.
+
+To move a **Sol Janus**: press **1**, **2** or **3** under the picture (or pick it in the
+list), then click where that Sol Janus should go. You can drag it or use the arrow keys too.
+
+Press **Save** and the bot uses the new positions straight away, no reload needed. **Undo
+changes** goes back to the last save. Closing the panel (**<< Map**) with unsaved changes asks
+whether to save them. To retake the picture (e.g. after moving the camera or your character),
+press **F12** or **New picture**. MapleStory must be open in Windowed or Borderless mode with
+the minimap visible.
 
 ### Settings window
 
@@ -275,7 +285,7 @@ default; set them on the Keys tab if you want them.
 Infinity is a passive now, so the bot doesn't press it.
 
 **Extra map spots:** Summon / Snow spot, Thunder spot (instead of Drop spot), Shower spot and
-Ice Age spot. Set them in the Map editor, or stand at each and press **Here**.
+Ice Age spot. Set them in the Map panel, or stand at each and press **Here**.
 
 **One lap:** Origin → walk to the left end → Sol Janus 1 → D summons and Snow → Thunder from
 the bottom floor → Sol Janus 2 → Shower from the platform → right end → Sol Janus 3 → Ice Age
@@ -293,7 +303,7 @@ timers. Unlike Lethe, it drops back to the bottom floor after placing each Sol J
 | **F7** / Start | Start the bot |
 | **F8** / Pause | Pause or resume (the start keys, e.g. R, are pressed again after resuming) |
 | Settings | Open the Settings window for the current class |
-| Map | Open the Map editor: drag the map positions on a picture of your minimap |
+| Map >> / << Map | Open or close the Map panel: move the map positions on a picture of your minimap |
 | Reload | Restart the app (stops the bot) |
 | Alarms | Turn the alarms on or off |
 | EXP items, 30m / 15m | Use EXP items, and the 2x coupon timer |
@@ -301,7 +311,9 @@ timers. Unlike Lethe, it drops back to the bottom floor after placing each Sol J
 The status tag at the top right shows **STOPPED**, **RUNNING** or **PAUSED**.
 
 While the Settings window is open: **F9** learns your dot, **F10 / F11** test a jump or drop.
-While the Map editor is open: **F12** retakes the minimap picture.
+While the Map panel is open: **F12** retakes the minimap picture. With a line or Sol Janus
+selected and the Elquines window in front, the **arrow keys** move it (**Shift** = 5 at a
+time) and **Esc** deselects.
 
 The start and pause keys can be changed on the **General** tab.
 

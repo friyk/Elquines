@@ -49,7 +49,7 @@ global lastDotX := "", lastDotY := "", DotStateHwnd := 0, OnTopHwnd := 0, TestHw
 global dotTolNow := "", botPaused := false, botRunning := false, testingMove := false
 global Opt := {}, Extra := []
 global lastPlacement := "", LiveHwnd2 := 0, PlaceHwnd := 0
-global MapEd := {}, MapEdHwnd := 0, LastGameHwnd := 0
+global MapView := {}, LastGameHwnd := 0
 
 ; =====================================================================
 ;  1. STARTUP
@@ -105,11 +105,13 @@ Gui, Add, Button, xm y+16 w113 h34 gOnStart vStartBtn, % "Start   " HK.start
 Gui, Add, Button, x+4 w113 h34 gOnPause vPauseBtn, % "Pause   " HK.pause
 Gui, Font, s9 Norm, Segoe UI
 Gui, Add, Button, xm y+6 w74 h28 gOnSettings, Settings
-Gui, Add, Button, x+4 w74 h28 gOnMap, Map
+Gui, Add, Button, x+4 w74 h28 gOnMap vMapBtn, Map >>
 Gui, Add, Button, x+4 w74 h28 gOnReload, Reload
 Gui, Add, Checkbox, xm y+14 gOnAlarmToggle vAlarmBox Checked, Alarms
 Gui, Add, Checkbox, xm y+10 gOnExpToggle vExpBox, EXP items
 Gui, Add, DropDownList, x+8 yp-4 w64 gOnExpTimer vExpTimer, 30m||15m
+MapPanelBuild()                     ; the Map panel, hidden until Map is pressed
+Gui, 1:Font, s9 Norm c374151, Segoe UI
 GuiControl, ChooseString, ClassPick, % ClassDisplay
 GuiControl, ChooseString, KbPick, % hid
 Gui, Show, x25 y560 NoActivate AutoSize, % "Elquines " AppVersion " - " ClassDisplay
@@ -136,10 +138,6 @@ return
 
 OnSettings:
     OpenSettingsGui()
-return
-
-OnMap:
-    OpenMapEditor()
 return
 
 OnPickKeyboard:
@@ -1430,13 +1428,16 @@ ShowFieldHelp(wParam, lParam, msg, hwnd) {
 }
 
 ; =====================================================================
-;  7b. MAP EDITOR - a picture of your minimap with draggable lines
+;  7b. MAP PANEL - your minimap with every map position drawn on it
 ; =====================================================================
-; Opened with the Map button. Shows the minimap area of the game window
-; (Advanced > Minimap area) twice as big, with a line for every position
-; setting of the selected class: vertical lines for X (ends, edges, drop
-; and skill spots), horizontal lines for the floors, and numbered markers
-; for the 3 summon spots. Drag them where you want, then Save.
+; The Map button opens this panel inside the main window: a picture of the
+; top-left of the game window (your minimap) with a see-through line for
+; each map position of the selected class, and a numbered circle for each
+; Sol Janus spot. The list under the main buttons shows the numbers.
+;   - Pick a line in the list or click it on the picture. Then drag it,
+;     click where it should go, or nudge it with the arrow keys (Shift = 5).
+;   - Sol Janus: press 1, 2 or 3, then click where that Sol Janus goes.
+;   - Save writes everything and the bot uses it straight away.
 
 ; The game window: MapleStory.exe, or the last game window the dot was
 ; seen in, if the game runs under another name.
@@ -1448,19 +1449,18 @@ FindGameWindow() {
     return (LastGameHwnd && WinExist("ahk_id " LastGameHwnd)) ? LastGameHwnd : 0
 }
 
-; Copies the minimap area of the game window off the screen, scale x bigger.
-; Returns a bitmap handle; w / h get the size of the area in game pixels.
-CaptureMinimap(gameHwnd, scale, ByRef w, ByRef h) {
+; Copies a w x h area of the game window (from the search area's corner,
+; in game pixels) off the screen into a new outW x outH bitmap.
+CaptureMinimap(gameHwnd, w, h, outW, outH) {
     VarSetCapacity(pt, 8, 0)
     DllCall("ClientToScreen", "Ptr", gameHwnd, "Ptr", &pt)
     sx := NumGet(pt, 0, "Int") + Scr.left, sy := NumGet(pt, 4, "Int") + Scr.top
-    w := Min(Scr.right, Scr.dotRight) - Scr.left, h := Min(Scr.bottom, Scr.dotBottom) - Scr.top
     hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
     hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
-    hbm := DllCall("CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", w * scale, "Int", h * scale, "Ptr")
+    hbm := DllCall("CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", outW, "Int", outH, "Ptr")
     oldObj := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", hbm, "Ptr")
     DllCall("SetStretchBltMode", "Ptr", hdcMem, "Int", 3)
-    DllCall("StretchBlt", "Ptr", hdcMem, "Int", 0, "Int", 0, "Int", w * scale, "Int", h * scale
+    DllCall("StretchBlt", "Ptr", hdcMem, "Int", 0, "Int", 0, "Int", outW, "Int", outH
         , "Ptr", hdcScreen, "Int", sx, "Int", sy, "Int", w, "Int", h, "UInt", 0x00CC0020)
     DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldObj)
     DllCall("DeleteDC", "Ptr", hdcMem)
@@ -1475,150 +1475,433 @@ FindField(sec, key) {
     return ""
 }
 
-OpenMapEditor() {
-    global MapEdList
-    gameHwnd := FindGameWindow()
-    if (!gameHwnd) {
-        MsgBox, 48, Map editor, % "Couldn't find the MapleStory window. Open the game (Windowed or "
-            . "Borderless), click into it once, then press Map again."
-        return
+; ---- Building the panel (hidden until Map is pressed) ----------------
+; Called while the main window is being built, right after its buttons.
+MapPanelBuild() {
+    global MapList, MapPic, MapStatus, MapHint
+    ids := []
+    Gui, 1:Font, s9 Norm c374151, Segoe UI
+    Gui, 1:Add, ListView, xm y+14 w230 r15 -Multi NoSortHdr AltSubmit Hidden gMapListPick vMapList hwndh
+        , Position|Value
+    ids.Push(h)
+    LV_ModifyCol(1, 132), LV_ModifyCol(2, 92)
+    Gui, 1:Font, s10 Bold c111827, Segoe UI
+    Gui, 1:Add, Text, x270 ym w300 Hidden hwndh, Map
+    ids.Push(h)
+    Gui, 1:Font, s9 Norm c4B5563, Segoe UI
+    Gui, 1:Add, Text, x270 y+2 w540 r3 Hidden vMapHint hwndh
+        , % "Lines: pick one in the list or click it on the map, then drag it, click where it goes, or use the arrow keys (Shift = 5).`n"
+        . "Sol Janus: press 1, 2 or 3 below, then click where that Sol Janus goes."
+    ids.Push(h)
+    Gui, 1:Add, Picture, x270 y+6 w300 h200 +0x100 Hidden vMapPic hwndh
+    ids.Push(h), MapView.pic := h
+    Gui, 1:Font, s9 Bold c374151, Segoe UI
+    Gui, 1:Add, Text, x270 y+6 w540 Hidden vMapStatus hwndh
+    ids.Push(h)
+    Gui, 1:Font, s9 Norm c374151, Segoe UI
+    Gui, 1:Add, Text, x270 y+10 Hidden hwndh, Sol Janus:
+    ids.Push(h)
+    Loop 3 {
+        Gui, 1:Add, Button, % "x+" (A_Index = 1 ? 6 : 4) " yp-5 w30 h26 Hidden gMapPickJanus hwndh", % A_Index
+        ids.Push(h), MapView["janusBtn" A_Index] := h
     }
-    scale := 2
-    hbm := CaptureMinimap(gameHwnd, scale, w, h)
-    pw := w * scale, ph := h * scale
-
-    Gui, Ed:Destroy
-    MapEd := {scale: scale, w: w, h: h, x0: 12, y0: 12, items: [], byHwnd: {}}
-    Gui, Ed:New, +HwndMapEdHwnd -DPIScale -MinimizeBox, % "Elquines map - " ClassDisplay
-    Gui, Ed:Color, 1F2937
-    Gui, Ed:Font, s9 cE5E7EB, Segoe UI
-    Gui, Ed:Add, Picture, x12 y12 w%pw% h%ph% +0x4000000 +Border hwndhPic
-    MapEd.pic := hPic
-    GuiControl, Ed:, % hPic, % "HBITMAP:" hbm
-
-    lx := 12 + pw + 14, lvh := ph - 150
-    Gui, Ed:Add, Text, x%lx% y12 w270, % "Drag the lines and markers onto the right places, then "
-        . "Save. Vertical = X positions, horizontal = floors, white squares = "
-        . ClassOpt.summonName " spots."
-    Gui, Ed:Add, ListView, x%lx% y+8 w270 h%lvh% -Multi NoSortHdr vMapEdList, Setting|Value
-    LV_ModifyCol(1, 170), LV_ModifyCol(2, 80)
-    Gui, Ed:Add, Button, x%lx% y+10 w270 h32 gMapEdSaveBtn Default, Save
-    Gui, Ed:Add, Button, x%lx% y+6 w132 h28 gMapEdRecapture, New picture (F12)
-    Gui, Ed:Add, Button, x+6 w132 h28 gEdGuiClose, Close
-
-    ; One line per X / floor setting on the Map tab (core + class spots).
-    palette := ["F87171", "FBBF24", "34D399", "60A5FA", "A78BFA", "F472B6", "2DD4BF", "FB923C", "E879F9", "94A3B8"]
-    n := 0
-    for _, f in SettingsFields()
-        if (f.tab = "Map" && (f.type = "posx" || f.type = "posy"))
-            n++, MapEdAddLine(f, (f.type = "posx") ? "x" : "y", palette[Mod(n - 1, palette.Length()) + 1], n)
-    ; One marker per summon spot (its X and Y settings together).
-    Loop 3
-        if ((fx := FindField("Summons", "Janus" A_Index "X")) && (fy := FindField("Summons", "Janus" A_Index "Y")))
-            MapEdAddMarker(A_Index, fx, fy)
-
-    OnMessage(0x201, "MapEdMouseDown")
-    Hotkey, F12, MapEdRecapture, On UseErrorLevel
-    Gui, Ed:Show, % "x" (A_ScreenWidth - (lx + 300) - 30) " y60 AutoSize"
+    Gui, 1:Font, s9 Bold, Segoe UI
+    Gui, 1:Add, Button, x+18 w80 h26 Hidden gMapSaveBtn hwndh, Save
+    ids.Push(h)
+    Gui, 1:Font, s9 Norm, Segoe UI
+    Gui, 1:Add, Button, x+4 w104 h26 Hidden gMapUndoBtn hwndh, Undo changes
+    ids.Push(h)
+    Gui, 1:Add, Button, x+4 w124 h26 Hidden gMapShotBtn hwndh, New picture (F12)
+    ids.Push(h)
+    MapView.ids := ids
+    OnMessage(0x201, "MapMouseDown")
 }
 
-MapEdAddLine(f, kind, color, n) {
-    v := Setting(f.sec, f.key, f.def) + 0
-    it := {f: f, kind: kind, n: n, value: v, unset: (kind = "y" && v <= 0)}
-    if (it.unset)        ; floor not set yet: start it a third / two thirds down
-        it.value := Scr.top + Round(MapEd.h * (f.key = "TopFloorY" ? 0.33 : 0.66))
-    Gui, Ed:Add, Progress, x0 y0 w3 h3 Background%color% hwndhLine
-    Gui, Ed:Font, s8 Bold c%color%, Segoe UI
-    Gui, Ed:Add, Text, x0 y0 +0x100 hwndhLab, % f.label
-    Gui, Ed:Font, s9 Norm cE5E7EB, Segoe UI
-    it.line := hLine, it.lab := hLab
-    MapEdAddRow(it, f.label)
-    MapEdPlace(it)
-}
-
-MapEdAddMarker(n, fx, fy) {
-    vx := Setting(fx.sec, fx.key, fx.def) + 0, vy := Setting(fy.sec, fy.key, fy.def) + 0
-    it := {kind: "pt", n: n, fx: fx, fy: fy, vx: vx, vy: vy, yZero: (vy <= 0)}
-    if (it.yZero) {      ; Y = 0 means "climb to the top floor": show it on the top floor
-        it.vy := Scr.top + 10
-        for _, other in MapEd.items
-            if (other.kind = "y" && other.f.key = "TopFloorY" && !other.unset)
-                it.vy := other.value
-    }
-    Gui, Ed:Add, Progress, x0 y0 w10 h10 BackgroundFFFFFF hwndhLine
-    Gui, Ed:Font, s8 Bold cFFFFFF, Segoe UI
-    Gui, Ed:Add, Text, x0 y0 +0x100 hwndhLab, % n
-    Gui, Ed:Font, s9 Norm cE5E7EB, Segoe UI
-    it.line := hLine, it.lab := hLab
-    MapEdAddRow(it, ClassOpt.summonName " spot " n)
-    MapEdPlace(it)
-}
-
-MapEdAddRow(it, name) {
-    Gui, Ed:Default
-    Gui, Ed:ListView, MapEdList
-    it.row := LV_Add("", name, "")
-    MapEd.items.Push(it)
-    MapEd.byHwnd[it.line + 0] := it, MapEd.byHwnd[it.lab + 0] := it
-}
-
-; Puts an item's line / marker and label where its value says.
-MapEdPlace(it) {
-    s := MapEd.scale, x0 := MapEd.x0, y0 := MapEd.y0
-    if (it.kind = "x") {
-        x := x0 + (it.value - Scr.left) * s
-        GuiControl, Ed:MoveDraw, % it.line, % "x" x - 1 " y" y0 " w3 h" MapEd.h * s
-        GuiControl, Ed:MoveDraw, % it.lab, % "x" x + 4 " y" y0 + 4 + Mod(it.n - 1, 7) * 17
-    } else if (it.kind = "y") {
-        y := y0 + (it.value - Scr.top) * s
-        GuiControl, Ed:MoveDraw, % it.line, % "x" x0 " y" y - 1 " w" MapEd.w * s " h3"
-        GuiControl, Ed:MoveDraw, % it.lab, % "x" x0 + 6 " y" y - 19
-    } else {
-        x := x0 + (it.vx - Scr.left) * s, y := y0 + (it.vy - Scr.top) * s
-        GuiControl, Ed:MoveDraw, % it.line, % "x" x - 5 " y" y - 5 " w10 h10"
-        GuiControl, Ed:MoveDraw, % it.lab, % "x" x + 8 " y" y - 9
-    }
-    Gui, Ed:Default
-    Gui, Ed:ListView, MapEdList
-    if (it.kind = "pt")
-        txt := "X " it.vx ", Y " (it.yZero ? "top" : it.vy)
+OnMap:
+    if (MapView.open)
+        MapPanelClose()
     else
-        txt := (it.kind = "y" && it.unset) ? "not set" : it.value
-    LV_Modify(it.row, "Col2", txt)
+        MapPanelOpen()
+return
+
+MapPanelOpen() {
+    Gui, 1:+OwnDialogs
+    MapLoadItems()
+    MapFitPicture()
+    MapPlaceUnset()
+    MapCapture(FindGameWindow())
+
+    ; Size the picture, then put the status line and buttons under it.
+    ; (The window works in DPI-scaled units, the picture in real pixels.)
+    dpiF := A_ScreenDPI / 96
+    pwG := Round(MapView.pw / dpiF), phG := Round(MapView.ph / dpiF)
+    textW := Max(pwG, 540)
+    GuiControl, 1:Move, MapPic, % "w" pwG " h" phG
+    GuiControl, 1:Move, MapHint, % "w" textW
+    GuiControlGet, pic, 1:Pos, MapPic
+    y := picY + phG + 6
+    GuiControl, 1:Move, MapStatus, % "y" y " w" textW
+    rowY := y + 24
+    for i, h in MapView.ids
+        if (i >= 6)                         ; the button row (after the status line)
+            GuiControl, 1:Move, % h, % "y" (i = 6 ? rowY + 5 : rowY)
+    for _, h in MapView.ids
+        GuiControl, 1:Show, % h
+    MapFillList()
+
+    WinGetPos, wx, wy,,, % "ahk_id " MainHwnd
+    MapView.home := [wx, wy]
+    MapView.open := true, MapView.sel := 0, MapView.dirty := false
+    GuiControl, 1:, MapBtn, << Map
+    Gui, 1:Show, NA AutoSize
+    MapKeepOnScreen()
+    Hotkey, F12, MapShotBtn, On UseErrorLevel
+    MapRender()
+    MapStatus(MapView.shot ? "" : "Couldn't see MapleStory. Open it (Windowed or Borderless), then press New picture.")
 }
 
-; Dragging: while the mouse button is held on a line, marker or label,
-; it follows the mouse (lines only along their own direction).
-MapEdMouseDown(wParam, lParam, msg, hwnd) {
-    if (!IsObject(MapEd.byHwnd) || !MapEd.byHwnd.HasKey(hwnd + 0))
-        return
-    it := MapEd.byHwnd[hwnd + 0]
-    CoordMode, Mouse, Client
-    s := MapEd.scale
-    while GetKeyState("LButton", "P") {
-        MouseGetPos, mx, my
-        vx := Scr.left + Round((mx - MapEd.x0) / s), vy := Scr.top + Round((my - MapEd.y0) / s)
-        vx := Max(Scr.left, Min(Scr.left + MapEd.w, vx)), vy := Max(Scr.top, Min(Scr.top + MapEd.h, vy))
-        if (it.kind = "x")
-            it.value := vx
-        else if (it.kind = "y")
-            it.value := vy, it.unset := false
+MapPanelClose() {
+    Gui, 1:+OwnDialogs
+    if (MapView.dirty) {
+        MsgBox, 35, Map, Save your map changes?
+        IfMsgBox, Cancel
+            return
+        IfMsgBox, Yes
+            MapSave()
+    }
+    for _, h in MapView.ids
+        GuiControl, 1:Hide, % h
+    MapView.open := false, MapView.sel := 0, MapView.dirty := false
+    if (MapView.shot)
+        DllCall("DeleteObject", "Ptr", MapView.shot), MapView.shot := 0
+    Hotkey, F12, Off, UseErrorLevel
+    GuiControl, 1:, MapBtn, Map >>
+    Gui, 1:Show, NA AutoSize
+    if IsObject(MapView.home)
+        WinMove, % "ahk_id " MainHwnd,, % MapView.home[1], % MapView.home[2]
+}
+
+; The bigger window must still fit on the screen.
+MapKeepOnScreen() {
+    SysGet, wa, MonitorWorkArea
+    WinGetPos, wx, wy, ww, wh, % "ahk_id " MainHwnd
+    nx := Max(waLeft, Min(wx, waRight - ww)), ny := Max(waTop, Min(wy, waBottom - wh))
+    if (nx != wx || ny != wy)
+        WinMove, % "ahk_id " MainHwnd,, %nx%, %ny%
+}
+
+; ---- What's on the map -----------------------------------------------
+; One item per X / floor setting on the Map tab (core and class spots),
+; then one per Sol Janus spot.
+MapLoadItems() {
+    items := [], extraColors := ["C084FC", "F472B6", "FB923C", "A3E635", "E879F9"], nExtra := 0, nX := 0
+    for _, f in SettingsFields() {
+        if (f.tab != "Map" || (f.type != "posx" && f.type != "posy"))
+            continue
+        fk := f.key
+        if (fk = "LeftEnd" || fk = "RightEnd")
+            color := "34D399"
+        else if (fk = "LeftNudge" || fk = "RightNudge")
+            color := "F87171"
+        else if (fk = "ReturnX")
+            color := "FBBF24"
+        else if (fk = "ThunderSpotX")
+            color := "22D3EE"
+        else if (f.type = "posy")
+            color := "60A5FA"
         else
-            it.vx := vx, it.vy := vy, it.yZero := false
-        MapEdPlace(it)
-        Sleep 20
+            color := extraColors[Mod(nExtra++, extraColors.Length()) + 1]
+        v := Setting(f.sec, f.key, f.def) + 0
+        it := {kind: (f.type = "posx") ? "x" : "y", f: f, name: RegExReplace(f.label, " Y$"), color: color, value: v}
+        if (it.kind = "x")
+            it.lrow := Mod(nX++, 4)          ; label row, so labels don't sit on each other
+        else
+            it.unset := (v <= 0)
+        items.Push(it)
+    }
+    Loop 3 {
+        fx := FindField("Summons", "Janus" A_Index "X"), fy := FindField("Summons", "Janus" A_Index "Y")
+        if !(fx && fy)
+            continue
+        vx := Setting(fx.sec, fx.key, fx.def) + 0, vy := Setting(fy.sec, fy.key, fy.def) + 0
+        items.Push({kind: "pt", n: A_Index, fx: fx, fy: fy, name: ClassOpt.summonName " " A_Index
+            , color: "F5F5F5", vx: vx, vy: vy, yZero: (vy <= 0)})
+    }
+    MapView.items := items
+}
+
+; The picture covers your positions (and where you stand) plus a margin,
+; within the minimap area (Advanced tab), as big as fits (up to 2x).
+MapFitPicture() {
+    x0 := Scr.left, y0 := Scr.top
+    areaW := Min(Scr.right, Scr.dotRight) - x0, areaH := Min(Scr.bottom, Scr.dotBottom) - y0
+    maxX := 0, maxY := 0
+    for _, it in MapView.items {
+        if (it.kind = "x")
+            maxX := Max(maxX, it.value)
+        else if (it.kind = "y" && !it.unset)
+            maxY := Max(maxY, it.value)
+        else if (it.kind = "pt")
+            maxX := Max(maxX, it.vx), maxY := Max(maxY, it.vy)
+    }
+    if (lastDotX != "")
+        maxX := Max(maxX, lastDotX), maxY := Max(maxY, lastDotY)
+    cw := Max(40, Min(areaW, Max(200, maxX - x0 + 60)))
+    ch := Max(30, Min(areaH, Max(120, maxY - y0 + 50)))
+    scale := Min(2, 640 / cw, 480 / ch)
+    MapView.x0 := x0, MapView.y0 := y0, MapView.cw := cw, MapView.ch := ch, MapView.scale := scale
+    MapView.pw := Round(cw * scale), MapView.ph := Round(ch * scale)
+}
+
+; Floors not set yet start a third / two thirds down; a Sol Janus spot
+; with Y = 0 ("climb to the top") is shown on the top floor.
+MapPlaceUnset() {
+    y0 := MapView.y0, ch := MapView.ch
+    topY := ""
+    for _, it in MapView.items
+        if (it.kind = "y" && it.unset)
+            it.value := y0 + Round(ch * (it.f.key = "TopFloorY" ? 0.33 : 0.66))
+        else if (it.kind = "y" && it.f.key = "TopFloorY")
+            topY := it.value
+    for _, it in MapView.items
+        if (it.kind = "pt" && it.yZero)
+            it.vy := (topY != "") ? topY : y0 + 10
+}
+
+; New picture of the minimap. The main window steps aside for a moment if
+; it's over that part of the screen.
+MapCapture(gameHwnd) {
+    if (MapView.shot)
+        DllCall("DeleteObject", "Ptr", MapView.shot), MapView.shot := 0
+    if (!gameHwnd)
+        return
+    VarSetCapacity(pt, 8, 0)
+    DllCall("ClientToScreen", "Ptr", gameHwnd, "Ptr", &pt)
+    rx := NumGet(pt, 0, "Int") + MapView.x0, ry := NumGet(pt, 4, "Int") + MapView.y0
+    WinGetPos, wx, wy, ww, wh, % "ahk_id " MainHwnd
+    inWay := DllCall("IsWindowVisible", "Ptr", MainHwnd)
+        && !(wx >= rx + MapView.cw || wx + ww <= rx || wy >= ry + MapView.ch || wy + wh <= ry)
+    if (inWay) {
+        Gui, 1:Hide
+        Sleep 150
+    }
+    MapView.shot := CaptureMinimap(gameHwnd, MapView.cw, MapView.ch, MapView.pw, MapView.ph)
+    if (inWay)
+        Gui, 1:Show, NA
+}
+
+MapShotBtn:
+    if (!MapView.open)
+        return
+    ; F12 in the game: that's the game window. Otherwise find it.
+    gameHwnd := FindGameWindow()
+    if (!gameHwnd && !WinActive("ahk_id " MainHwnd))
+        gameHwnd := WinExist("A")
+    MapCapture(gameHwnd)
+    MapRender()
+    MapStatus(MapView.shot ? "New picture taken." : "Couldn't see MapleStory. Open it (Windowed or Borderless), then press New picture.")
+return
+
+; ---- The list --------------------------------------------------------
+MapFillList() {
+    Gui, 1:Default
+    Gui, 1:ListView, MapList
+    LV_Delete()
+    for _, it in MapView.items
+        LV_Add("", it.name, MapValueText(it))
+}
+
+MapValueText(it) {
+    if (it.kind = "x")
+        return "X " it.value
+    if (it.kind = "y")
+        return it.unset ? "not set" : "Y " it.value
+    return "X " it.vx ", " (it.yZero ? "top" : "Y " it.vy)
+}
+
+MapListPick:
+    if (A_GuiEvent = "I" && InStr(ErrorLevel, "S", true) && !MapView.syncing)
+        MapSelect(A_EventInfo, true)
+return
+
+MapPickJanus:
+    Loop 3
+        if (A_GuiControl = A_Index)
+            for i, it in MapView.items
+                if (it.kind = "pt" && it.n = A_Index)
+                    MapSelect(i)
+return
+
+; Selects item i (0 = nothing) in the list and on the picture.
+MapSelect(i, fromList := false) {
+    MapView.sel := i
+    if (!fromList) {
+        Gui, 1:Default
+        Gui, 1:ListView, MapList
+        MapView.syncing := true
+        LV_Modify(0, "-Select -Focus")
+        if (i)
+            LV_Modify(i, "Select Focus Vis")
+        MapView.syncing := false
+    }
+    MapStatus()
+    MapRender()
+}
+
+; The line under the picture: what's selected and how to move it, and a
+; reminder while there are unsaved changes.
+MapStatus(msg := "") {
+    if (msg = "" && MapView.sel) {
+        it := MapView.items[MapView.sel]
+        if (it.kind = "x")
+            msg := it.name ": X " it.value ". Drag it, click its spot, or Left / Right."
+        else if (it.kind = "y")
+            msg := it.name ": " MapValueText(it) ". Drag it, click its spot, or Up / Down."
+        else
+            msg := it.name ": " MapValueText(it) ". Click its spot, drag it, or the arrow keys."
+    }
+    GuiControl, 1:, MapStatus, % (MapView.dirty ? "Not saved - press Save.   " : "") msg
+}
+
+; ---- Moving things ---------------------------------------------------
+; Mouse in picture pixels.
+MapCursor(ByRef mx, ByRef my) {
+    VarSetCapacity(pt, 8, 0), VarSetCapacity(rc, 16, 0)
+    DllCall("GetCursorPos", "Ptr", &pt)
+    DllCall("ScreenToClient", "Ptr", MapView.pic, "Ptr", &pt)
+    DllCall("GetClientRect", "Ptr", MapView.pic, "Ptr", &rc)
+    cw := Max(1, NumGet(rc, 8, "Int")), ch := Max(1, NumGet(rc, 12, "Int"))
+    mx := NumGet(pt, 0, "Int") * MapView.pw / cw, my := NumGet(pt, 4, "Int") * MapView.ph / ch
+}
+
+; Where item i is on the picture.
+MapItemPx(it, ByRef px, ByRef py) {
+    px := (it.kind = "pt") ? (it.vx - MapView.x0) * MapView.scale : (it.kind = "x") ? (it.value - MapView.x0) * MapView.scale : ""
+    py := (it.kind = "pt") ? (it.vy - MapView.y0) * MapView.scale : (it.kind = "y") ? (it.value - MapView.y0) * MapView.scale : ""
+}
+
+; The item under the mouse (circles first), or 0.
+MapHitTest(mx, my) {
+    best := 0, bestD := 999, dpiF := A_ScreenDPI / 96
+    for i, it in MapView.items {
+        MapItemPx(it, px, py)
+        if (it.kind = "pt")
+            d := Sqrt((mx - px) ** 2 + (my - py) ** 2) - 6 * dpiF     ; circles win over lines
+        else
+            d := (it.kind = "x") ? Abs(mx - px) : Abs(my - py)
+        if (d <= 7 * dpiF && d < bestD)
+            best := i, bestD := d
+    }
+    return best
+}
+
+MapMouseDown(wParam, lParam, msg, hwnd) {
+    if (!MapView.open || hwnd != MapView.pic)
+        return
+    MapCursor(mx, my)
+    sel := MapView.sel
+    selIsJanus := sel && MapView.items[sel].kind = "pt"
+    hit := MapHitTest(mx, my)
+    offX := 0, offY := 0
+    ; With a Sol Janus picked, a click puts it there (unless it's on
+    ; another Sol Janus). Otherwise a click on a line picks that line.
+    if (hit && !(selIsJanus && MapView.items[hit].kind != "pt")) {
+        if (hit != sel)
+            MapSelect(hit)
+        MapItemPx(MapView.items[hit], px, py)
+        offX := (px != "") ? px - mx : 0, offY := (py != "") ? py - my : 0
+    } else if (!sel) {
+        MapStatus("Pick a line in the list or click one on the map first (or press Sol Janus 1 / 2 / 3).")
+        return 0
+    }
+    ; The picked item follows the mouse while the button is held.
+    lastX := "", lastY := ""
+    Loop {
+        MapCursor(mx, my)
+        if (mx != lastX || my != lastY)
+            MapMoveTo(mx + offX, my + offY), lastX := mx, lastY := my
+        if !GetKeyState("LButton", "P")
+            break
+        Sleep 15
     }
     return 0
 }
 
-MapEdSaveBtn:
-    MapEdSave()
+; Moves the selected item to picture position (px, py).
+MapMoveTo(px, py) {
+    it := MapView.items[MapView.sel]
+    vx := MapView.x0 + Round(px / MapView.scale), vy := MapView.y0 + Round(py / MapView.scale)
+    MapSetValue(it, vx, vy)
+}
+
+; Arrow keys: move the selected item by dx / dy minimap pixels.
+MapNudge(dx, dy) {
+    it := MapView.items[MapView.sel]
+    if (it.kind = "x")
+        MapSetValue(it, it.value + dx, "")
+    else if (it.kind = "y")
+        MapSetValue(it, "", it.value + dy)
+    else
+        MapSetValue(it, it.vx + dx, it.vy + dy)
+}
+
+MapSetValue(it, vx, vy) {
+    if (vx != "")
+        vx := Max(MapView.x0, Min(MapView.x0 + MapView.cw - 1, vx))
+    if (vy != "")
+        vy := Max(MapView.y0, Min(MapView.y0 + MapView.ch - 1, vy))
+    if (it.kind = "x" && vx != "" && vx != it.value)
+        it.value := vx
+    else if (it.kind = "y" && vy != "" && (vy != it.value || it.unset))
+        it.value := vy, it.unset := false
+    else if (it.kind = "pt" && ((vx != "" && vx != it.vx) || (vy != "" && (vy != it.vy || it.yZero))))
+        it.vx := (vx != "") ? vx : it.vx, it.vy := (vy != "") ? vy : it.vy, it.yZero := false
+    else
+        return
+    MapView.dirty := true
+    Gui, 1:Default
+    Gui, 1:ListView, MapList
+    LV_Modify(MapView.sel, "Col2", MapValueText(it))
+    MapStatus()
+    MapRender()
+}
+
+; Arrow keys and Esc work on the map while the main window is in front
+; and something is picked; otherwise they do what they normally do.
+MapKeysOn() {
+    return MapView.open && MapView.sel && WinActive("ahk_id " MainHwnd)
+}
+
+#If MapKeysOn()
+Left::MapNudge(-1, 0)
+Right::MapNudge(1, 0)
+Up::MapNudge(0, -1)
+Down::MapNudge(0, 1)
++Left::MapNudge(-5, 0)
++Right::MapNudge(5, 0)
++Up::MapNudge(0, -5)
++Down::MapNudge(0, 5)
+Esc::MapSelect(0)
+#If
+
+; ---- Save / undo -----------------------------------------------------
+MapSaveBtn:
+    MapSave()
 return
 
-; Writes every line / marker to the class's settings and uses them at once.
-MapEdSave() {
+MapUndoBtn:
+    MapLoadItems()
+    MapPlaceUnset()
+    MapFillList()
+    MapView.dirty := false
+    MapSelect(0)
+    MapStatus("Back to the saved positions.")
+return
+
+; Writes every line and spot to the settings and uses them at once.
+MapSave() {
     topV := 0, bottomV := 0
-    for _, it in MapEd.items {
+    for _, it in MapView.items {
         if (it.kind = "pt") {
             IniWrite, % it.vx, % SettingFile(it.fx.sec, it.fx.key), % it.fx.sec, % it.fx.key
             IniWrite, % (it.yZero ? 0 : it.vy), % SettingFile(it.fy.sec, it.fy.key), % it.fy.sec, % it.fy.key
@@ -1640,32 +1923,149 @@ MapEdSave() {
     ; can't save them back over these.
     Gosub, SetGuiClose
     LoadSettings()
-    ToolTip, Map saved - the bot uses it straight away.
-    SetTimer, ClearGrabTip, -2500
+    MapView.dirty := false
+    MapStatus("Saved - the bot uses these now.")
 }
 
-; New picture: from the button, or F12 pressed in the game.
-MapEdRecapture(params*) {
-    if !WinExist("ahk_id " MapEdHwnd)
+; ---- Drawing ---------------------------------------------------------
+; Draws the minimap picture with every line and Sol Janus spot on top
+; (see-through, the picked one solid) and shows it in the panel.
+MapRender() {
+    static font := 0
+    if (!MapView.open)
         return
-    gameHwnd := WinActive("ahk_id " MapEdHwnd) ? FindGameWindow() : WinExist("A")
-    if (!gameHwnd)
-        return
-    Gui, Ed:Hide                         ; so the editor isn't in the picture
-    Sleep 150
-    hbm := CaptureMinimap(gameHwnd, MapEd.scale, w, h)
-    Gui, Ed:Show, NA
-    GuiControl, Ed:, % MapEd.pic, % "HBITMAP:" hbm
-    for _, it in MapEd.items             ; draw the lines back on top
-        MapEdPlace(it)
+    pw := MapView.pw, ph := MapView.ph
+    dpiF := A_ScreenDPI / 96, lw := Max(2, Round(2 * dpiF))       ; sizes follow the display scale
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    hdc := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    ; 24-bit: a 32-bit picture has an empty see-through channel, and
+    ; Windows would show it black.
+    VarSetCapacity(bi, 40, 0)
+    NumPut(40, bi, 0, "UInt"), NumPut(pw, bi, 4, "Int"), NumPut(-ph, bi, 8, "Int")
+    NumPut(1, bi, 12, "UShort"), NumPut(24, bi, 14, "UShort")
+    hbm := DllCall("CreateDIBSection", "Ptr", hdc, "Ptr", &bi, "UInt", 0, "Ptr*", bits, "Ptr", 0, "UInt", 0, "Ptr")
+    oldBm := DllCall("SelectObject", "Ptr", hdc, "Ptr", hbm, "Ptr")
+    sdc := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")      ; 1x1 colour swatch for see-through lines
+    sbm := DllCall("CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", 1, "Int", 1, "Ptr")
+    oldS := DllCall("SelectObject", "Ptr", sdc, "Ptr", sbm, "Ptr")
+    if (!font)
+        font := DllCall("CreateFontW", "Int", -Round(12 * A_ScreenDPI / 96), "Int", 0, "Int", 0, "Int", 0, "Int", 700
+            , "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 1, "UInt", 0, "UInt", 0, "UInt", 5, "UInt", 0
+            , "WStr", "Segoe UI", "Ptr")
+    oldF := DllCall("SelectObject", "Ptr", hdc, "Ptr", font, "Ptr")
+
+    if (MapView.shot) {
+        bdc := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+        oldB := DllCall("SelectObject", "Ptr", bdc, "Ptr", MapView.shot, "Ptr")
+        DllCall("BitBlt", "Ptr", hdc, "Int", 0, "Int", 0, "Int", pw, "Int", ph, "Ptr", bdc, "Int", 0, "Int", 0, "UInt", 0x00CC0020)
+        DllCall("SelectObject", "Ptr", bdc, "Ptr", oldB)
+        DllCall("DeleteDC", "Ptr", bdc)
+    } else {
+        MapFill(hdc, 0, 0, pw, ph, "1F2937")
+        MapText(hdc, 10, ph // 2 - 8, "No picture yet - open MapleStory, then press New picture.", "9CA3AF", "")
+    }
+
+    ; The picked item is drawn last, so it's on top.
+    order := []
+    for i in MapView.items
+        if (i != MapView.sel)
+            order.Push(i)
+    if (MapView.sel)
+        order.Push(MapView.sel)
+    for _, i in order {
+        it := MapView.items[i], on := (i = MapView.sel)
+        MapItemPx(it, px, py)
+        px := Round(px), py := Round(py)
+        label := " " it.name (it.unset ? " (not set)" : "") " "
+        tw := MapTextWidth(hdc, label)
+        if (it.kind = "x") {
+            MapBlend(hdc, sdc, px - (on ? lw : 0) // 2, 0, on ? lw + 1 : lw, ph, it.color, on ? 255 : 150)
+            lx := (px + 4 + tw > pw) ? px - 4 - tw : px + 4
+            MapLabel(hdc, lx, 3 + it.lrow * Round(17 * dpiF), label, it.color, on)
+        } else if (it.kind = "y") {
+            MapBlend(hdc, sdc, 0, py - (on ? lw : 0) // 2, pw, on ? lw + 1 : lw, it.color, on ? 255 : (it.unset ? 90 : 150))
+            MapLabel(hdc, pw - tw - 4, (py > 20 * dpiF) ? py - Round(18 * dpiF) : py + 4, label, it.color, on)
+        } else {
+            r := Round((on ? 9 : 7) * dpiF)
+            MapCircle(hdc, px, py, r, on ? "22D3EE" : "111827", "F5F5F5", Round((on ? 3 : 2) * dpiF))
+            nw := MapTextWidth(hdc, it.n)
+            MapText(hdc, px - nw // 2, py - Round(8 * dpiF), it.n, "111827", "")
+            if (on)
+                MapLabel(hdc, (px + r + 6 + tw > pw) ? px - r - 6 - tw : px + r + 6, py - Round(8 * dpiF), label, "22D3EE", true)
+        }
+    }
+
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", oldF)
+    DllCall("SelectObject", "Ptr", sdc, "Ptr", oldS)
+    DllCall("DeleteObject", "Ptr", sbm)
+    DllCall("DeleteDC", "Ptr", sdc)
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", oldBm)
+    DllCall("DeleteDC", "Ptr", hdc)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+    GuiControl, 1:, MapPic, % "HBITMAP:" hbm     ; the picture control owns it from here
+    MapView.lastBitmap := hbm
 }
 
-EdGuiClose:
-EdGuiEscape:
-    Hotkey, F12, Off, UseErrorLevel
-    Gui, Ed:Destroy
-    MapEd := {}
-return
+; "RRGGBB" text to the BGR number Windows drawing wants. (The text must be
+; in a variable before the math: ("0x" hex) + 0 gives nothing in AHK v1.)
+MapBGR(hex) {
+    c := "0x" hex
+    c += 0
+    return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF)
+}
+
+MapFill(hdc, x, y, w, h, hex) {
+    VarSetCapacity(rc, 16, 0)
+    NumPut(x, rc, 0, "Int"), NumPut(y, rc, 4, "Int"), NumPut(x + w, rc, 8, "Int"), NumPut(y + h, rc, 12, "Int")
+    br := DllCall("CreateSolidBrush", "UInt", MapBGR(hex), "Ptr")
+    DllCall("FillRect", "Ptr", hdc, "Ptr", &rc, "Ptr", br)
+    DllCall("DeleteObject", "Ptr", br)
+}
+
+; A see-through rectangle (alpha 0-255).
+MapBlend(hdc, sdc, x, y, w, h, hex, alpha) {
+    if (alpha >= 255)
+        return MapFill(hdc, x, y, w, h, hex)
+    MapFill(sdc, 0, 0, 1, 1, hex)
+    DllCall("msimg32\AlphaBlend", "Ptr", hdc, "Int", x, "Int", y, "Int", w, "Int", h
+        , "Ptr", sdc, "Int", 0, "Int", 0, "Int", 1, "Int", 1, "UInt", alpha << 16)
+}
+
+MapCircle(hdc, cx, cy, r, ringHex, fillHex, penW) {
+    pen := DllCall("CreatePen", "Int", 0, "Int", penW, "UInt", MapBGR(ringHex), "Ptr")
+    br := DllCall("CreateSolidBrush", "UInt", MapBGR(fillHex), "Ptr")
+    oldP := DllCall("SelectObject", "Ptr", hdc, "Ptr", pen, "Ptr")
+    oldBr := DllCall("SelectObject", "Ptr", hdc, "Ptr", br, "Ptr")
+    DllCall("Ellipse", "Ptr", hdc, "Int", cx - r, "Int", cy - r, "Int", cx + r + 1, "Int", cy + r + 1)
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", oldP)
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", oldBr)
+    DllCall("DeleteObject", "Ptr", pen)
+    DllCall("DeleteObject", "Ptr", br)
+}
+
+; Text in colour fg, on a bg box ("" = no box).
+MapText(hdc, x, y, txt, fg, bg) {
+    DllCall("SetTextColor", "Ptr", hdc, "UInt", MapBGR(fg))
+    if (bg = "") {
+        DllCall("SetBkMode", "Ptr", hdc, "Int", 1)
+    } else {
+        DllCall("SetBkMode", "Ptr", hdc, "Int", 2)
+        DllCall("SetBkColor", "Ptr", hdc, "UInt", MapBGR(bg))
+    }
+    DllCall("TextOutW", "Ptr", hdc, "Int", x, "Int", y, "WStr", txt, "Int", StrLen(txt))
+}
+
+MapTextWidth(hdc, txt) {
+    VarSetCapacity(sz, 8, 0)
+    DllCall("GetTextExtentPoint32W", "Ptr", hdc, "WStr", txt, "Int", StrLen(txt), "Ptr", &sz)
+    return NumGet(sz, 0, "Int")
+}
+
+; A line's name tag: coloured text on dark, or dark on colour when picked.
+MapLabel(hdc, x, y, txt, hex, on) {
+    MapText(hdc, x, y, txt, on ? "111827" : hex, on ? hex : "111827")
+}
+
 
 ; =====================================================================
 ;  8. LIBRARY - Interception wrapper (unchanged from the original
