@@ -92,7 +92,7 @@ Most of this README applies to every class. Lethe is used for the examples; see
 **Skills**
 - **Impel** (main attack, E) on every step.
 - **Origin** (B) at start, then whenever it's off cooldown.
-- **Summons** (R): pressed once on start (2 s after Origin) and again 2 s after every resume.
+- **Summons** (R): pressed 3 times, about 0.6 s apart, on start (2 s after Origin) and again 2 s after every resume. The bot lets go of the movement keys first: a single quick tap was often lost while the character was still in Origin's animation, walking or teleporting. If R still comes too early after Origin, raise Skills → *Wait before start keys*.
 - **Extra skills**: up to 6 named skills on their own cooldowns (default: Q and W every 20 s,
   A and S every 60 s), used as soon as they're ready.
 - **Sol Janus** placed at **3 exact spots** (X and Y) **on the way**: when the lap passes a

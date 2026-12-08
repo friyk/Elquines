@@ -463,10 +463,29 @@ CastReadyExtras() {
     }
 }
 
-; Skills tab > Start keys: pressed once when the bot starts and on resume.
+; Skills tab > Start keys (e.g. R): pressed when the bot starts and on
+; resume. One quick tap was often lost: the game ignores a skill key while
+; the character is still in Origin's animation, walking or teleporting. So
+; the movement keys are let go first, and each key is pressed 3 times,
+; spread over about 1.5 s (like Origin and buffs, which are pressed 3 times).
 PressStartKeys() {
+    keys := []
     Loop 2
-        Cast(K["Start" A_Index], 1, Tm.buffMin, Tm.buffMax)
+        if (K["Start" A_Index] != "")
+            keys.Push(K["Start" A_Index])
+    if !keys.Length()
+        return
+    ReleaseMoveKeys()
+    Sleep 400
+    for _, key in keys {
+        Loop 3
+        {
+            Random, hold, % Tm.buffMin, % Tm.buffMax
+            HoldKey(key, hold)
+            Random, gap, 550, 700
+            Sleep % gap
+        }
+    }
 }
 
 ; Walk left attacking until the dot is at targetX or further left.
@@ -958,9 +977,9 @@ FieldTable() {
     Keys|Keys|DoubleExp|2x EXP coupon|okey|SC029|K|DoubleExp|Only used when Exp is ticked. SC029 is the key left of 1.
 
 
-    Skills|||Pressed once at start and on resume|head
-    Skills|Skills|Start1|Start key 1|okey|none|K|Start1|Pressed once when the bot starts and every time it resumes (e.g. a buff or summon).
-    Skills|Skills|Start2|Start key 2|okey|none|K|Start2|A second key pressed once at start and on resume.
+    Skills|||Pressed at start and on resume|head
+    Skills|Skills|Start1|Start key 1|okey|none|K|Start1|Pressed 3 times (about 1.5 s) when the bot starts and every time it resumes (e.g. a buff or summon). The movement keys are let go first so the presses count.
+    Skills|Skills|Start2|Start key 2|okey|none|K|Start2|A second key, pressed the same way (3 times) at start and on resume.
     Skills|Skills|StartDelay|Wait before start|sec|2|Tm|startDelay|After you press Start, wait this long before the bot does anything (then Origin is cast first).
     Skills|Skills|StartKeyDelay|Wait before start keys|sec|2|Tm|startKeyDelay|After Origin (or after resuming), wait this long before pressing the start keys.
     Skills|||Extra skills (used whenever ready)|head

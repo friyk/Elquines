@@ -21,7 +21,7 @@ Lethe_Info() {
         , dropAfterSummon: false
         , rows: {}
         , override: {"Keys/Attack": {label: "Impel", def: "e"}
-            , "Skills/Start1": {label: "Summons", def: "r", help: "Pressed once when the bot starts and every time it resumes (R)."}
+            , "Skills/Start1": {label: "Summons", def: "r", help: "Pressed 3 times (about 1.5 s) when the bot starts and every time it resumes (R). The movement keys are let go first so the presses count."}
             , "Skills/Extra1Name": {def: "Q skill (20s)"}, "Skills/Extra1Key": {def: "q"}
             , "Skills/Extra2Name": {def: "W skill (20s)"}, "Skills/Extra2Key": {def: "w"}
             , "Skills/Extra3Name": {def: "A skill (1 min)"}, "Skills/Extra3Key": {def: "a"}
