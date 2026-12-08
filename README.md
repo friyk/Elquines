@@ -70,8 +70,9 @@ Most of this README applies to every class. Lethe is used for the examples; see
 - Start, Pause, Settings, Map and Reload buttons, with the hotkeys shown on them.
 - **Map panel** (opens inside the main window): a picture of your minimap with every map
   position drawn on it. Pick a line and drag it, click its spot, or nudge it with the arrow
-  keys; pick Sol Janus 1, 2 or 3 and click where it goes. Save and the bot uses them straight
-  away.
+  keys; pick Sol Janus 1, 2 or 3 and click where it goes; or stand there in the game and press
+  **Top floor = here**, **Bottom floor = here** or **Selected = here**. Changes are saved and
+  used straight away.
 
 **Movement**
 - Finds your character by its **yellow minimap dot**, with automatic match loosening and an
@@ -83,6 +84,9 @@ Most of this README applies to every class. Lethe is used for the examples; see
   skills.
 - Floors set by standing on them (**Top floor Y / Bottom floor Y**). The order doesn't matter,
   and older swapped settings are corrected automatically.
+- **Doesn't stand still when a floor is out of reach**: if a teleport down doesn't get
+  anywhere, it drops normally (**Down + Jump**); if that fails, or going up doesn't work, it
+  walks a little to either side until a teleport works (or it walks off a ledge).
 - Safety limits so it can't get stuck walking or teleporting forever.
 
 **Skills**
@@ -91,8 +95,9 @@ Most of this README applies to every class. Lethe is used for the examples; see
 - **Summons** (R): pressed once on start (2 s after Origin) and again 2 s after every resume.
 - **Extra skills**: up to 6 named skills on their own cooldowns (default: Q and W every 20 s,
   A and S every 60 s), used as soon as they're ready.
-- **Sol Janus** placed at **3 exact spots** (X and Y), checked before casting; a
-  "Last placement" box shows how each one landed.
+- **Sol Janus** placed at **3 exact spots** (X and Y) **on the way**: when the lap passes a
+  spot, the bot stops, lines up and casts it, then carries on. Spots the lap doesn't pass are
+  visited at the end of the lap. A "Last placement" box shows how each one landed.
 - Optional pet feeding, anti-idle random key and EXP items (all off by default).
 
 **Safety and alarms**
@@ -204,9 +209,12 @@ Up / Down for floors; hold **Shift** to move 5 at a time). **Esc** deselects.
 To move a **Sol Janus**: press **1**, **2** or **3** under the picture (or pick it in the
 list), then click where that Sol Janus should go. You can drag it or use the arrow keys too.
 
-Press **Save** and the bot uses the new positions straight away, no reload needed. **Undo
-changes** goes back to the last save. Closing the panel (**<< Map**) with unsaved changes asks
-whether to save them. To retake the picture (e.g. after moving the camera or your character),
+Or stand there in the game: the panel shows **your dot** (a yellow ring on the picture, and
+"Your dot: X, Y" under it) whenever the game is in front. Then press **Top floor = here** or
+**Bottom floor = here**, or select anything and press **Selected = here**.
+
+Every change is **saved and used straight away**, even while the bot runs. No Save or Reload
+needed. **Undo changes** puts back what everything was when you opened the panel. To retake the picture (e.g. after moving the camera or your character),
 or after changing maps, press **F12** or **New picture**: it finds the minimap again and
 refits the picture. MapleStory must be open in Windowed or Borderless mode with
 the minimap visible.
@@ -227,10 +235,13 @@ Click **Settings** in the bot window. After changing anything, press **Save & Re
 
 #### Summons tab
 For each of the 3 Sol Janus spots, stand exactly where it should go and press **Here** next
-to **both** its X and Y.
+to **both** its X and Y. **Reach sideways / Reach up / down** (20 / 30) say how close the lap
+must pass for the bot to stop and place it on the way.
 
 #### Keys tab
 - **Impel** = E, **Origin** = B.
+- **Jump** = Alt (MapleStory's default). Used to drop down normally when the floor below is
+  too far to teleport to. Set it to your jump key, or `none`.
 - **Sol Janus**: press **Set**, then your Sol Janus key. It's "none" until you do, and no
   summons are placed without it.
 - Any key set to `none` isn't used.
@@ -251,15 +262,15 @@ On start: wait 2 s → **Origin** → wait → **R** 2 s later. Then each lap:
 
 1. Origin, if it's ready.
 2. Walk left to the **left end**, attacking (climbs on the way).
-3. **Sol Janus spot 1**, when Sol Janus is ready.
-4. Walk right to the **Drop spot** and teleport down to the **bottom floor**, attacking between
-   teleports.
-5. **Sol Janus spot 2**.
-6. Walk to the **right end**, climbing back up on the way.
-7. **Sol Janus spot 3**.
-8. Walk back left to the **lap end**, and repeat.
+3. Walk right to the **Drop spot** and teleport down to the **bottom floor**, attacking between
+   teleports (or drop normally where a teleport can't reach).
+4. Walk to the **right end**, climbing back up on the way.
+5. Walk back left to the **lap end**.
+6. Any **Sol Janus** spot the lap didn't pass: go there and place it. Then repeat.
 
-Q / W / A / S are used whenever they're off cooldown.
+**Sol Janus**, when it's ready, is placed **on the way**: whenever the lap passes one of its 3
+spots (within Reach, Summons tab), the bot stops, lines up, casts it and carries on. Q / W / A / S
+are used whenever they're off cooldown.
 
 ---
 
@@ -280,7 +291,7 @@ tools, alarms and controls as Lethe. What's different:
 | PgDn | Shower | From the upper platform at the Shower spot |
 | F | Ice Age | From the platform on the way back |
 | B | Origin | At the start of a lap, when ready |
-| 9 | Sol Janus (shared, `General.ini`) | At the 3 Sol Janus spots (Summons tab) |
+| 9 | Sol Janus (shared, `General.ini`) | At the 3 Sol Janus spots (Summons tab), on the way |
 | 2 / 1 | Spider / Seren | On a timer |
 | T | Blizzard | On a timer |
 
@@ -292,10 +303,11 @@ Infinity is a passive now, so the bot doesn't press it.
 **Extra map spots:** Summon / Snow spot, Thunder spot (instead of Drop spot), Shower spot and
 Ice Age spot. Set them in the Map panel, or stand at each and press **Here**.
 
-**One lap:** Origin → walk to the left end → Sol Janus 1 → D summons and Snow → Thunder from
-the bottom floor → Sol Janus 2 → Shower from the platform → right end → Sol Janus 3 → Ice Age
-on the way back → lap end. Each skill only runs when it's off cooldown; buffs run on their own
-timers. Unlike Lethe, it drops back to the bottom floor after placing each Sol Janus.
+**One lap:** Origin → walk to the left end → D summons and Snow → Thunder from the bottom floor
+→ Shower from the platform → right end → Ice Age on the way back → lap end → any Sol Janus spot
+it didn't pass. Sol Janus is placed on the way, like Lethe. Each skill only runs when it's off
+cooldown; buffs run on their own timers. After going to a Sol Janus spot at the end of a lap,
+it drops back to the bottom floor.
 
 ---
 
@@ -305,7 +317,7 @@ timers. Unlike Lethe, it drops back to the bottom floor after placing each Sol J
 |---|---|
 | **Class** dropdown | Switch class. The app restarts with that class's settings (stops the bot if running). |
 | **Keyboard** dropdown | Which keyboard the bot types with (1–10) |
-| **F7** / Start | Start the bot |
+| **F7** / Start | Start the bot. It brings MapleStory to the front first. While running, Start only resumes a pause. |
 | **F8** / Pause | Pause or resume (the start keys, e.g. R, are pressed again after resuming) |
 | Settings | Open the Settings window for the current class |
 | Map >> / << Map | Open or close the Map panel: move the map positions on a picture of your minimap |
@@ -318,7 +330,9 @@ The status tag at the top right shows **STOPPED**, **RUNNING** or **PAUSED**.
 While the Settings window is open: **F9** learns your dot, **F10 / F11** test a jump or drop.
 While the Map panel is open: **F12** retakes the minimap picture. With a line or Sol Janus
 selected and the Elquines window in front, the **arrow keys** move it (**Shift** = 5 at a
-time) and **Esc** deselects.
+time) and **Esc** deselects. They're read by the Elquines window itself, not as hotkeys, so
+they never get in the way of the keys the bot presses (they're ignored while the bot runs;
+dragging still works).
 
 The start and pause keys can be changed on the **General** tab.
 
@@ -345,11 +359,11 @@ The "minimap" area is the top-left corner of the game window, 400 × 300 by defa
 | Tab | What's there |
 |---|---|
 | **General** | Keyboard ID, start and pause hotkeys |
-| **Keys** | Movement keys, Teleport, Impel, Origin, Sol Janus, pet, random key, close pop-ups, EXP items |
+| **Keys** | Movement keys, Teleport, Jump, Impel, Origin, Sol Janus, pet, random key, close pop-ups, EXP items |
 | **Skills** | Summons (start keys), waits before start and before R, extra skills (name, key, cooldown) |
 | **Cooldowns** | Origin, Sol Janus, pet, random-key gap, EXP items |
 | **Map** | Turn-around points and Edge gap, Drop spot, Top / Bottom floor Y, live dot readout, F9 / F10 / F11 |
-| **Summons** | The 3 Sol Janus spots (X and Y), allowed error, small-step settings |
+| **Summons** | The 3 Sol Janus spots (X and Y), how close the lap must pass to place one on the way, allowed error, small-step settings |
 | **Advanced** | Key timing, attack while climbing, screen and minimap search area, dot match looseness, alarm timings, safety limits |
 
 Hover over any setting in the window for a one-line explanation and which file it's saved
@@ -414,7 +428,9 @@ The version you're running is shown in the main window's title. See the
    settings rows (see `classes/IceLightning.ahk` for skills, buffs and map spots), and renamed
    labels or different default keys.
 3. In `<Id>_Run()`: write the lap, using the core's helpers (`WalkLeftTo`, `WalkRightTo`,
-   `DropDown`, `ClimbUp`, `PlaceJanus`, `AttackStep`, `Cast`, `StartCooldown`...). Optional:
+   `DropDown`, `ClimbUp`, `AttackStep`, `Cast`, `StartCooldown`...). Call `JanusLapStart()`
+   at the start of each lap and `JanusLapEnd()` at its end: Sol Janus is then placed on the
+   way. Optional:
    `<Id>_BeforeStart()` for buffs before Origin at start.
 4. Add `<Id>.ini` next to `Elquines.ahk` with the class's own settings (start from a copy of
    `Lethe.ini`), and in `<Id>_Install()` change the file name to it. Shared settings (map,
@@ -434,7 +450,8 @@ Everything else (window, Settings, map, floors, alarms...) works for it automati
 | Dot found at "looseness 45+" | Check it's really you: Y should change when you change floors. If not, *Forget my dot*, then F9. |
 | Never goes up or down / STUCK | Set **Top floor Y** and **Bottom floor Y** with Here, then **Save & Reload**. |
 | F10 / F11 don't move you | Check Up / Down / Teleport keys, or set Advanced → *Quick tap hold* to 30–50. |
-| Hotkeys do nothing while the game is focused | Run `Elquines.ahk` / `Elquines.exe` **as administrator**. |
+| Hotkeys do nothing while the game is focused | Run `Elquines.ahk` / `Elquines.exe` **as administrator**. Elquines shows a notice at start when it isn't. |
+| F7 / F8 stopped working after using the Map panel (v2.5 / v2.6) | Fixed in v2.7: update with `git pull` |
 | "failed to load" / "check failed" at start | Run `setup\Unblocker.ps1` (as admin), and check `Assets/Lib` is next to the script. |
 | Changes don't take effect | Press **Save & Reload**. The dot box shows "(not saved yet)" if you forgot. |
 | Bot pauses by itself | The light-blue minimap marker alarm. The notification says why; set *Pause on minimap marker* to 0 to only sound the alarm. |

@@ -29,22 +29,18 @@ Lethe_Info() {
 }
 
 ; One lap, repeated forever. Origin, the start keys (Summons / R) and the
-; extra skills (Q/W/A/S) are handled by the core.
+; extra skills (Q/W/A/S) are handled by the core. Sol Janus is placed on the
+; way: whenever the lap passes one of its spots (Summons tab), and at the
+; end of the lap for any spot it didn't pass.
 Lethe_Run() {
     Loop {
         CastOriginIfReady()
+        JanusLapStart()
 
         ; --- 1. Walk to the left end, attacking (climbs up on the way) ---
         WalkLeftTo(Map.leftEnd)
         NudgeRightTo(Map.leftNudge)
         Sleep 50
-
-        ; --- Sol Janus 1 (Summons tab, spot 1), when ready ---
-        if (Ready.janus) {
-            PlaceJanus(1)
-            StartCooldown("janus")
-            janusSpot2 := true
-        }
 
         ; --- 2. Walk right to the drop spot, then teleport down to the bottom ---
         WalkRightTo(Map.dropX, false, Lim.longWalk)
@@ -52,28 +48,18 @@ Lethe_Run() {
         Sleep 300
         AttackStep()
 
-        ; --- Sol Janus 2 (spot 2) in the same lap as spot 1 ---
-        if (janusSpot2) {
-            PlaceJanus(2)
-            janusSpot2 := false
-            janusSpot3 := true
-        }
-
         ; --- 3. Walk to the right end, climbing back up on the way ---
         if !FindMe()
             HoldKey(K.Right, 800)
         WalkRightTo(Map.rightEnd, true, Lim.longWalk)
         NudgeLeftTo(Map.rightNudge)
 
-        ; --- Sol Janus 3 (spot 3) ---
-        if (janusSpot3) {
-            PlaceJanus(3)
-            janusSpot3 := false
-        }
-
         ; --- 4. Back left to the end of the lap ---
         if !FindMe()
             HoldKey(K.Left, 800)
         WalkLeftTo(Map.returnX, true, Lim.longWalk)
+
+        ; --- Sol Janus spots the lap didn't pass ---
+        JanusLapEnd()
     }
 }

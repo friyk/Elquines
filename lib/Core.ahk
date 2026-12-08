@@ -50,6 +50,7 @@ global dotTolNow := "", botPaused := false, botRunning := false, testingMove := 
 global Opt := {}, Extra := []
 global lastPlacement := "", LiveHwnd2 := 0, PlaceHwnd := 0
 global MapView := {}, LastGameHwnd := 0
+global JanusPending := {}, JanusTried := {}, JanusLap := 0, JanusCdStarted := false
 
 ; =====================================================================
 ;  1. STARTUP
@@ -119,6 +120,10 @@ SetStatus("Stopped")
 
 Gosub, OnAlarmToggle
 CheckPopups()
+; MapleStory usually runs as administrator; then F7 / F8 only work while the
+; game is in front if this app does too.
+if !A_IsAdmin
+    TrayTip, Elquines, Not running as administrator: F7 / F8 may not work while the game is in front. Right-click Elquines and pick Run as administrator.
 return
 
 ; =====================================================================
@@ -241,7 +246,16 @@ WaitIfPaused() {
 ;  3. START - the shared start sequence, then the class's lap
 ; =====================================================================
 StartBot() {
+    ; Already running: Start just resumes it if it's paused.
+    if (botRunning) {
+        if (botPaused)
+            TogglePause()
+        return
+    }
     botPaused := false, botRunning := true
+    ; Keys go to the window in front: make that the game, not this window.
+    if (gameHwnd := FindGameWindow())
+        WinActivate, ahk_id %gameHwnd%
     SetStatus("Running")
     GuiControl, 1:, PauseBtn, % "Pause   " HK.pause
 
@@ -255,6 +269,7 @@ StartBot() {
     ; A skill only gets used if it has a key (keys set to "none" are skipped).
     Ready.origin := (K.Origin != "")
     Ready.janus := (K.Janus != "")
+    JanusPending := {}, JanusTried := {}
     Ready.orb := (K.Orb != "")
     Loop 6
         Ready["extra" A_Index] := (K["Extra" A_Index] != "")
@@ -412,6 +427,7 @@ PressStartKeys() {
 
 ; Walk left attacking until the dot is at targetX or further left.
 ; onlyAttackWhenMoving: skip attacks while stuck against something.
+; A Sol Janus spot passed on the way is placed there and then.
 WalkLeftTo(targetX, onlyAttackWhenMoving := false, maxSteps := "") {
     steps := 0, maxSteps := (maxSteps = "") ? Lim.walk : maxSteps
     while (FindMe() && meX > targetX) {
@@ -421,6 +437,8 @@ WalkLeftTo(targetX, onlyAttackWhenMoving := false, maxSteps := "") {
         if (!onlyAttackWhenMoving || (FindMe() && lastX - meX > 8))
             AttackStep()
         JumpUpIfOnBottom(K.Left)
+        if FindMe()
+            JanusTryHere(lastX)
         if (++steps > maxSteps)
             break
     }
@@ -431,12 +449,15 @@ WalkLeftTo(targetX, onlyAttackWhenMoving := false, maxSteps := "") {
 WalkRightTo(targetX, jumpIfOnBottom, maxSteps) {
     steps := 0
     while (FindMe() && meX < targetX) {
+        lastX := meX
         KeyDown(K.Right), KeyDown(K.Teleport)
         Sleep 100
         Tap(K.Attack)
         Sleep 475
         if (jumpIfOnBottom)
             JumpUpIfOnBottom(K.Right)
+        if FindMe()
+            JanusTryHere(lastX)
         if (++steps > maxSteps)
             break
     }
@@ -492,22 +513,191 @@ TeleportStep(arrowKey) {
         Sleep 50
 }
 
+; One teleport up (K.Up) or down (K.Down). True if it worked, i.e. the dot
+; is now on another floor.
+FloorStep(arrowKey) {
+    before := FindMe() ? meY : ""
+    TeleportStep(arrowKey)
+    if (before = "" || !FindMe())
+        return false
+    return (arrowKey = K.Up) ? (before - meY >= 3) : (meY - before >= 3)
+}
+
+; Teleporting up or down didn't work from here: the next floor is too far.
+; Going down: a normal drop through the platform first (Down + Jump).
+; Then: a short walk to one side and try again, then a longer one to the
+; other side, and so on, until a floor change works (walking off a ledge
+; counts). Stays between the map's edges. True if the floor changed.
+Unstick(dir) {
+    arrow := (dir = "up") ? K.Up : K.Down
+    if (dir = "down" && K.Jump != "" && FindMe()) {
+        y0 := meY
+        KeyDown(K.Down)
+        Sleep 60
+        Tap(K.Jump)
+        Sleep 80
+        KeyUp(K.Down)
+        Sleep 600                              ; time to fall
+        if (FindMe() && meY - y0 >= 3)
+            return true
+    }
+    side := (FindMe() && meX > (Map.leftEnd + Map.rightEnd) / 2) ? -1 : 1   ; towards the middle first
+    for _, ms in [300, 600, 900, 1200] {
+        if FindMe() {
+            if (meX <= Map.leftNudge)
+                side := 1
+            else if (meX >= Map.rightNudge)
+                side := -1
+        }
+        y0 := FindMe() ? meY : ""
+        key := (side > 0) ? K.Right : K.Left
+        KeyDown(key), KeyDown(K.Teleport)
+        Sleep % ms
+        KeyUp(K.Teleport), KeyUp(key)
+        Sleep 150
+        if (y0 != "" && FindMe() && ((dir = "up") ? y0 - meY >= 3 : meY - y0 >= 3))
+            return true
+        if FloorStep(arrow)
+            return true
+        side := -side
+    }
+    return false
+}
+
+; Teleport down until on the bottom floor. If a teleport doesn't get
+; anywhere, drop normally or find another way down (Unstick).
 DropDown() {
     tries := 0
-    while (FindMe() && meY < Map.upperY) {
-        TeleportStep(K.Down)
-        if (++tries > Lim.drop)
+    while (FindMe() && meY < Map.upperY && tries++ < Lim.drop) {
+        if FloorStep(K.Down) {
+            if FindMe()
+                JanusTryHere()
+        } else if !Unstick("down") {
             break
+        }
     }
 }
 
+; Teleport up until on the top floor; if a teleport doesn't get anywhere,
+; walk to a spot where it does (Unstick).
 ClimbUp(maxTries) {
     tries := 0
-    while (FindMe() && meY > Map.lowerY) {
-        TeleportStep(K.Up)
-        if (++tries > maxTries)
+    while (FindMe() && meY > Map.lowerY && tries++ < maxTries) {
+        if FloorStep(K.Up) {
+            if FindMe()
+                JanusTryHere()
+        } else if !Unstick("up") {
             break
+        }
     }
+}
+
+; Teleport up or down to height ty (within ytol). Stops instead of bouncing:
+; once it has gone past ty and back, there's no floor at that height here.
+; unstick: if a teleport fails, look for another way (else give up).
+MoveToFloor(ty, ytol, maxTries, unstick) {
+    tries := 0, lastDir := "", flips := 0
+    while (FindMe() && Abs(meY - ty) > ytol && tries++ < maxTries) {
+        dir := (meY > ty) ? "up" : "down"
+        if (lastDir != "" && dir != lastDir && ++flips >= 2)
+            break
+        lastDir := dir
+        if !FloorStep((dir = "up") ? K.Up : K.Down)
+            if (!unstick || !Unstick(dir))
+                break
+    }
+    return (FindMe() && Abs(meY - ty) <= ytol)
+}
+
+; On a summon spot's floor? ty = 0 means "the top floor".
+OnSpotFloor(ty, ytol) {
+    return (ty > 0) ? Abs(meY - ty) <= ytol : meY <= Map.lowerY
+}
+
+; Line up X with tx: teleport steps to get close, then small plain-walking
+; steps (no Teleport). True if X and the floor are both right.
+LineUpX(tx, ty, ytol) {
+    steps := 0
+    while (FindMe() && Abs(meX - tx) > 12 && steps++ < Lim.walk) {
+        dirKey := (meX < tx) ? K.Right : K.Left
+        KeyDown(dirKey), KeyDown(K.Teleport)
+        Sleep 150
+        KeyUp(dirKey), KeyUp(K.Teleport)
+        Sleep 150
+    }
+    steps := 0
+    while (FindMe() && Abs(meX - tx) > Map.placeTol && steps++ < Lim.place) {
+        HoldKey((meX < tx) ? K.Right : K.Left, Tm.fineStep)
+        Sleep 80
+    }
+    return (FindMe() && Abs(meX - tx) <= Map.placeTol && OnSpotFloor(ty, ytol))
+}
+
+ReleaseMoveKeys() {
+    for _, key in [K.Left, K.Right, K.Up, K.Down, K.Teleport]
+        KeyUp(key)
+}
+
+; ---- Sol Janus, placed on the way --------------------------------------
+; At the start of a lap (JanusLapStart), if Sol Janus is ready, its spots
+; are "to place". While the bot walks, climbs and drops, every step checks
+; JanusTryHere: passing a spot (or close to it, Summons tab > Reach), the
+; bot stops, lines up, places it and carries on. Spots the lap never came
+; near are visited at the end of the lap (JanusLapEnd).
+JanusLapStart() {
+    JanusLap++
+    if (!Ready.janus || JanusPending.Count())
+        return
+    Loop 3
+        if (Map["janus" A_Index "X"] > 0)
+            JanusPending[A_Index] := true
+    if (JanusPending.Count()) {
+        JanusTried := {}, JanusCdStarted := false
+        Ready.janus := false                  ; the cooldown starts with the first one
+    }
+}
+
+; fromX: where the dot was before this step (so a spot passed in one step
+; still counts). True if it stopped for a spot.
+JanusTryHere(fromX := "") {
+    static busy := false
+    if (busy || !JanusPending.Count())
+        return false
+    ytol := Max(Map.placeTol, 3)
+    for n in JanusPending {
+        if (JanusTried[n] = JanusLap)
+            continue
+        tx := Map["janus" n "X"], ty := Map["janus" n "Y"]
+        passed := (fromX != "" && (fromX - tx) * (meX - tx) <= 0)
+        if (!passed && Abs(meX - tx) > Map.janusNear)
+            continue
+        if ((ty > 0) ? Abs(meY - ty) > Map.janusReach : (Map.topY > 0 && meY - Map.topY > Map.janusReach))
+            continue
+        busy := true
+        ReleaseMoveKeys()
+        ; one or two teleports at most to reach its floor, then line up
+        ok := (ty > 0) ? MoveToFloor(ty, ytol, 2, false)
+            : (OnSpotFloor(0, ytol) || (FloorStep(K.Up) && FindMe() && OnSpotFloor(0, ytol)))
+        if (ok)
+            ok := LineUpX(tx, ty, ytol)
+        if (ok) {
+            Cast(K.Janus, 3, Tm.buffMin, Tm.buffMax)
+            Sleep 500
+            JanusDone(n, "placed on target, on the way")
+        } else {
+            JanusTried[n] := JanusLap         ; tried this lap: the end of the lap goes there
+        }
+        busy := false
+        return true
+    }
+    return false
+}
+
+; End of a lap: go to any spot that wasn't placed on the way.
+JanusLapEnd() {
+    for _, n in [1, 2, 3]
+        if JanusPending.HasKey(n)
+            PlaceJanus(n)
 }
 
 ; Go to summon spot n (Summons tab), check X and Y, then cast the summon
@@ -519,19 +709,26 @@ PlaceJanus(n) {
         Cast(K.Janus, 3, Tm.buffMin, Tm.buffMax)
         Sleep 500
     }
-    lastPlacement := ClassOpt.summonName " " n ": " (onSpot ? "placed on target" : (Map.placeAnyway ? "placed OFF target" : "skipped, couldn't line up"))
-        . " (wanted X " Map["janus" n "X"] (Map["janus" n "Y"] ? ", Y " Map["janus" n "Y"] : "")
-        . ", got X " meX ", Y " meY ")"
+    JanusDone(n, onSpot ? "placed on target" : (Map.placeAnyway ? "placed OFF target" : "skipped, couldn't line up"))
     if (ClassOpt.dropAfterSummon) {
         DropDown()
         Sleep 100
     }
 }
 
+JanusDone(n, how) {
+    JanusPending.Delete(n)
+    if (!JanusCdStarted)
+        StartCooldown("janus"), JanusCdStarted := true
+    lastPlacement := ClassOpt.summonName " " n ": " how
+        . " (wanted X " Map["janus" n "X"] (Map["janus" n "Y"] ? ", Y " Map["janus" n "Y"] : "")
+        . ", got X " meX ", Y " meY ")"
+}
+
 ; Get the dot to (tx, ty) within Allowed error. ty = 0 means "climb to the top".
 ; Returns true only if both X and Y are checked and on target.
 MoveToSpot(tx, ty) {
-    tol := Map.placeTol, ytol := Max(Map.placeTol, 3)
+    ytol := Max(Map.placeTol, 3)
     Loop 2 {                                   ; 2 rounds in case a step falls off a ledge
         ; 1. Get roughly there with normal (Teleport) steps.
         steps := 0
@@ -542,24 +739,13 @@ MoveToSpot(tx, ty) {
             KeyUp(dirKey), KeyUp(K.Teleport)
             Sleep 150
         }
-        ; 2. Get onto the right floor.
-        if (ty > 0) {
-            tries := 0
-            while (FindMe() && Abs(meY - ty) > ytol && tries++ < Lim.climbIceAge) {
-                TeleportStep((meY > ty) ? K.Up : K.Down)
-                Sleep 100
-            }
-        } else {
+        ; 2. Get onto the right floor (no bouncing up and down).
+        if (ty > 0)
+            MoveToFloor(ty, ytol, Lim.climbIceAge, true)
+        else
             ClimbUp(Lim.climb)
-        }
-        ; 3. Line up X with small plain-walking steps (no Teleport).
-        steps := 0
-        while (FindMe() && Abs(meX - tx) > tol && steps++ < Lim.place) {
-            HoldKey((meX < tx) ? K.Right : K.Left, Tm.fineStep)
-            Sleep 80
-        }
-        ; 4. Check both before casting.
-        if (FindMe() && Abs(meX - tx) <= tol && (ty <= 0 || Abs(meY - ty) <= ytol))
+        ; 3. Line up X, then check both.
+        if LineUpX(tx, ty, ytol)
             return true
     }
     return false
@@ -702,6 +888,7 @@ FieldTable() {
     Keys|Keys|Up|Up|key|Up|K|Up|Held with Teleport to go up a floor.
     Keys|Keys|Down|Down|key|Down|K|Down|Held with Teleport to drop down a floor.
     Keys|Keys|Teleport|Teleport|key|Shift|K|Teleport|Held while walking, and tapped with Up/Down to change floors.
+    Keys|Keys|Jump|Jump|okey|Alt|K|Jump|Used to drop down normally (Down + Jump) when the floor below is too far to teleport to. "none" = never; the bot walks to find a way down instead.
     Keys|||Attacks|head
     Keys|Keys|Attack|Main attack|key|q|K|Attack|Used constantly while walking.
     Keys|Keys|Origin|Origin|okey|b|K|Origin|Cast first when the bot starts, then whenever it is ready at the start of a lap.
@@ -783,6 +970,9 @@ FieldTable() {
     Summons|Summons|Janus2Y|Spot 2 Y|posy|0|Map|janus2Y|Stand on the floor for summon 2 and press Here. 0 = just climb to the top like before.
     Summons|Summons|Janus3X|Spot 3 X (right)|posx|150|Map|janus3X|Stand exactly where summon 3 should go and press Here. Placed after the bot reaches the right end.
     Summons|Summons|Janus3Y|Spot 3 Y|posy|0|Map|janus3Y|Stand on the floor for summon 3 and press Here. 0 = just climb to the top like before.
+    Summons|||On the way (placed while passing)|head
+    Summons|Summons|JanusNear|Reach sideways (px)|num|20|Map|janusNear|While walking, the bot stops for a summon spot when its dot comes this close to the spot's X (or walks past it).
+    Summons|Summons|JanusReach|Reach up / down (px)|num|30|Map|janusReach|...and the spot's floor is at most this far above or below. Spots further away are visited at the end of the lap.
     Summons|||Accuracy|head
     Summons|Summons|PlaceTolerance|Allowed error (px)|num|3|Map|placeTol|How close (in minimap pixels) your dot must be to the spot before the summon is cast. Smaller = more exact but slower.
     Summons|Summons|FineStepMs|Small step length (ms)|num|60|Tm|fineStep|How long each small walking step is when lining up X. Raise it if lining up is slow; lower it if it keeps overshooting.
@@ -862,7 +1052,7 @@ SettingFile(section, key) {
     if !IsObject(shared) {
         shared := {}
         list := "General Hotkeys Summons Timing Screen Checks Limits"
-            . " Keys/Left Keys/Right Keys/Up Keys/Down Keys/Janus Keys/RandomKey Keys/Pet"
+            . " Keys/Left Keys/Right Keys/Up Keys/Down Keys/Jump Keys/Janus Keys/RandomKey Keys/Pet"
             . " Keys/CloseWindow Keys/ExpAccu1 Keys/ExpAccu2 Keys/ExpBuff1 Keys/ExpBuff2"
             . " Keys/ExpBuff3 Keys/DoubleExp"
             . " Cooldowns/Janus Cooldowns/Pet Cooldowns/RandomKeyMin Cooldowns/RandomKeyMax"
@@ -1005,10 +1195,10 @@ OpenSettingsGui() {
     Gui, Set:Add, Text, x25 y375 w280 h95 Border hwndhTest, No test yet.
     TestHwnd := hTest
     Gui, Set:Tab, Summons
-    Gui, Set:Add, Text, x320 y45 w280, % ClassOpt.summonName " is only cast once your dot is within ""Allowed "
-        . "error"" of its spot, checking both X and Y.`n`nTo set a spot: stand exactly where you "
-        . "want that " ClassOpt.summonName ", come back here, and press Here next to BOTH its X and its Y.`n`n"
-        . "Y = 0 means: climb to the top floor (X is still lined up)."
+    Gui, Set:Add, Text, x320 y45 w280, % ClassOpt.summonName " is placed on the way: when the lap passes a spot "
+        . "(the Reach numbers), the bot stops, lines up within ""Allowed error"" (X and Y) and casts it. "
+        . "Spots it doesn't pass are visited at the end of the lap.`n`nTo set a spot: stand there, then press "
+        . "Here next to its X and its Y (or use the Map panel). Y = 0 means the top floor."
     Gui, Set:Font, s10 Bold, Segoe UI
     Gui, Set:Add, Text, x320 y200 w280 h20, Your dot
     Gui, Set:Font, s9 Norm, Segoe UI
@@ -1583,8 +1773,8 @@ FindField(sec, key) {
 ; ---- Building the panel (hidden until Map is pressed) ----------------
 ; Called while the main window is being built, right after its buttons.
 MapPanelBuild() {
-    global MapList, MapPic, MapStatus, MapHint
-    ids := []
+    global MapList, MapPic, MapStatus, MapHint, MapDotText
+    ids := [], MapView.rowOf := {}
     Gui, 1:Font, s9 Norm c374151, Segoe UI
     Gui, 1:Add, ListView, xm y+14 w250 r15 -Multi NoSortHdr AltSubmit Hidden gMapListPick vMapList hwndh
         , Position|Value
@@ -1595,31 +1785,39 @@ MapPanelBuild() {
     ids.Push(h)
     Gui, 1:Font, s9 Norm c4B5563, Segoe UI
     Gui, 1:Add, Text, x270 y+2 w540 r3 Hidden vMapHint hwndh
-        , % "Lines: pick one in the list or click it on the map, then drag it, click where it goes, or use the arrow keys (Shift = 5).`n"
-        . "Sol Janus: press 1, 2 or 3 below, then click where that Sol Janus goes."
+        , % "Lines: pick one in the list or click it on the map, then drag it, click where it goes, or use the arrow keys (Shift = 5). "
+        . "Sol Janus: press 1, 2 or 3, then click where it goes. Or stand there in the game and press a ""here"" button. "
+        . "Changes are saved and used straight away."
     ids.Push(h)
     Gui, 1:Add, Picture, x270 y+6 w300 h200 +0x100 Hidden vMapPic hwndh
     ids.Push(h), MapView.pic := h
     Gui, 1:Font, s9 Bold c374151, Segoe UI
     Gui, 1:Add, Text, x270 y+6 w540 Hidden vMapStatus hwndh
     ids.Push(h)
+    ; Row 1: Sol Janus 1 / 2 / 3, Undo, New picture
     Gui, 1:Font, s9 Norm c374151, Segoe UI
     Gui, 1:Add, Text, x270 y+10 Hidden hwndh, Sol Janus:
-    ids.Push(h)
+    ids.Push(h), MapView.rowOf[h] := [1, 5]
     Loop 3 {
         Gui, 1:Add, Button, % "x+" (A_Index = 1 ? 6 : 4) " yp-5 w30 h26 Hidden gMapPickJanus hwndh", % A_Index
-        ids.Push(h), MapView["janusBtn" A_Index] := h
+        ids.Push(h), MapView.rowOf[h] := [1, 0]
     }
-    Gui, 1:Font, s9 Bold, Segoe UI
-    Gui, 1:Add, Button, x+18 w80 h26 Hidden gMapSaveBtn hwndh, Save
-    ids.Push(h)
-    Gui, 1:Font, s9 Norm, Segoe UI
-    Gui, 1:Add, Button, x+4 w104 h26 Hidden gMapUndoBtn hwndh, Undo changes
-    ids.Push(h)
+    Gui, 1:Add, Button, x+18 w104 h26 Hidden gMapUndoBtn hwndh, Undo changes
+    ids.Push(h), MapView.rowOf[h] := [1, 0]
     Gui, 1:Add, Button, x+4 w124 h26 Hidden gMapShotBtn hwndh, New picture (F12)
-    ids.Push(h)
-    MapView.ids := ids
+    ids.Push(h), MapView.rowOf[h] := [1, 0]
+    ; Row 2: where your dot is, and "here" buttons that use it
+    Gui, 1:Add, Text, x270 y+10 w200 Hidden vMapDotText hwndh, Your dot: not seen yet
+    ids.Push(h), MapView.rowOf[h] := [2, 5]
+    Gui, 1:Add, Button, x+6 yp-5 w118 h26 Hidden gMapHereTop hwndh, Top floor = here
+    ids.Push(h), MapView.rowOf[h] := [2, 0]
+    Gui, 1:Add, Button, x+4 w132 h26 Hidden gMapHereBottom hwndh, Bottom floor = here
+    ids.Push(h), MapView.rowOf[h] := [2, 0]
+    Gui, 1:Add, Button, x+4 w112 h26 Hidden gMapHereSel hwndh, Selected = here
+    ids.Push(h), MapView.rowOf[h] := [2, 0]
+    MapView.ids := ids, MapView.dotX := "", MapView.dotY := ""
     OnMessage(0x201, "MapMouseDown")
+    OnMessage(0x100, "MapKeyDown")
 }
 
 OnMap:
@@ -1630,8 +1828,8 @@ OnMap:
 return
 
 MapPanelOpen() {
-    Gui, 1:+OwnDialogs
     MapLoadItems()
+    MapUndoPoint()
     WinGetPos, wx, wy,,, % "ahk_id " MainHwnd
     MapView.home := [wx, wy]
     MapGrab(FindGameWindow())
@@ -1644,11 +1842,12 @@ MapPanelOpen() {
     Hotkey, F12, MapShotBtn, On UseErrorLevel
     MapRender()
     MapStatus(MapShotNote())
+    SetTimer, MapLiveDot, 300
 }
 
-; Sizes the picture, puts the status line and buttons under it, and fits
-; the window round it. (The window works in DPI-scaled units, the picture
-; in real pixels.)
+; Sizes the picture, puts the status line and the two button rows under
+; it, and fits the window round it. (The window works in DPI-scaled
+; units, the picture in real pixels.)
 MapLayout() {
     dpiF := A_ScreenDPI / 96
     pwG := Round(MapView.pw / dpiF), phG := Round(MapView.ph / dpiF)
@@ -1658,10 +1857,8 @@ MapLayout() {
     GuiControlGet, pic, 1:Pos, MapPic
     y := picY + phG + 6
     GuiControl, 1:Move, MapStatus, % "y" y " w" textW
-    rowY := y + 24
-    for i, h in MapView.ids
-        if (i >= 6)                         ; the button row (after the status line)
-            GuiControl, 1:Move, % h, % "y" (i = 6 ? rowY + 5 : rowY)
+    for h, ro in MapView.rowOf          ; [row, text offset]
+        GuiControl, 1:Move, % h, % "y" (y + 24 + (ro[1] - 1) * 32 + ro[2])
     Gui, 1:Show, NA AutoSize
     MapKeepOnScreen()
 }
@@ -1671,19 +1868,15 @@ MapShotNote() {
     if (!MapView.shot)
         return "Couldn't see MapleStory. Open it (Windowed or Borderless), then press New picture."
     if !IsObject(MapView.box)
-        return "Couldn't find the minimap's frame: showing the area round your positions."
+        return "Couldn't find the minimap's frame: showing the whole minimap area."
     return "Minimap found (" MapView.box.w " x " MapView.box.h "). Pick a line or press 1 / 2 / 3."
 }
 
 MapPanelClose() {
-    Gui, 1:+OwnDialogs
-    if (MapView.dirty) {
-        MsgBox, 35, Map, Save your map changes?
-        IfMsgBox, Cancel
-            return
-        IfMsgBox, Yes
-            MapSave()
-    }
+    if (MapView.dirty)
+        MapSave()
+    SetTimer, MapAutoSave, Off
+    SetTimer, MapLiveDot, Off
     for _, h in MapView.ids
         GuiControl, 1:Hide, % h
     MapView.open := false, MapView.sel := 0, MapView.dirty := false
@@ -1694,6 +1887,64 @@ MapPanelClose() {
     Gui, 1:Show, NA AutoSize
     if IsObject(MapView.home)
         WinMove, % "ahk_id " MainHwnd,, % MapView.home[1], % MapView.home[2]
+}
+
+; While the panel is open: where your dot is, shown on the picture and
+; used by the "here" buttons. It's read while the game is in front (the
+; dot is searched for in the window in front); while the bot runs, the
+; bot's own reading is used.
+MapLiveDot() {
+    if (!MapView.open) {
+        SetTimer, MapLiveDot, Off
+        return
+    }
+    if BotActive() {
+        x := meX, y := meY
+    } else {
+        if (WinActive("ahk_id " MainHwnd) || (SetHwnd && WinActive("ahk_id " SetHwnd)))
+            return
+        if !FindMe()
+            return
+        x := meX, y := meY
+        WinGet, gh, ID, A
+        LastGameHwnd := gh
+    }
+    lastDotX := x, lastDotY := y
+    if (x = MapView.dotX && y = MapView.dotY)
+        return
+    MapView.dotX := x, MapView.dotY := y
+    GuiControl, 1:, MapDotText, % "Your dot: X " x ", Y " y
+    MapRender()
+}
+
+MapHereTop:
+    MapHere("TopFloorY")
+return
+MapHereBottom:
+    MapHere("BottomFloorY")
+return
+MapHereSel:
+    MapHere("")
+return
+
+; Puts a floor (key) or the selected item ("") where your dot is.
+MapHere(key) {
+    if (MapView.dotX = "") {
+        MapStatus("Click into the game first (stand where you want it), so the panel can see your dot.")
+        return
+    }
+    i := key = "" ? MapView.sel : 0
+    if (key != "")
+        for n, it in MapView.items
+            if (it.f.key = key)
+                i := n
+    if (!i) {
+        MapStatus("Pick a line or a Sol Janus first, then press Selected = here.")
+        return
+    }
+    if (i != MapView.sel)
+        MapSelect(i)
+    MapSetValue(MapView.items[i], MapView.dotX, MapView.dotY)
 }
 
 ; The bigger window must still fit on the screen.
@@ -1913,7 +2164,7 @@ MapStatus(msg := "") {
         else
             msg := it.name ": " MapValueText(it) ". Click its spot, drag it, or the arrow keys."
     }
-    GuiControl, 1:, MapStatus, % (MapView.dirty ? "Not saved - press Save.   " : "") msg
+    GuiControl, 1:, MapStatus, % (MapView.dirty ? "Saving...   " : "") msg
 }
 
 ; ---- Moving things ---------------------------------------------------
@@ -2017,39 +2268,62 @@ MapSetValue(it, vx, vy) {
     LV_Modify(MapView.sel, "Col2", MapValueText(it))
     MapStatus()
     MapRender()
+    SetTimer, MapAutoSave, -400          ; saved (and used) a moment after the last change
 }
 
-; Arrow keys and Esc work on the map while the main window is in front
-; and something is picked; otherwise they do what they normally do.
-MapKeysOn() {
-    return MapView.open && MapView.sel && WinActive("ahk_id " MainHwnd)
+; Arrow keys (Shift = 5) and Esc on the map. These are read from the
+; Elquines window's own key messages, not as hotkeys: hotkeys on the arrow
+; keys would also catch every arrow key the bot presses, slow them down and
+; can make Windows switch the keyboard hook off (F7 / F8 stop working).
+; While the bot is running, the keys it presses would land here if this
+; window is in front, so they're ignored then (dragging still works).
+MapKeyDown(wParam, lParam, msg, hwnd) {
+    static arrows := {37: [-1, 0], 38: [0, -1], 39: [1, 0], 40: [0, 1]}
+    if (!MapView.open || !MapView.sel || BotActive())
+        return
+    if (DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr") != MainHwnd)
+        return
+    if (wParam = 27) {                  ; Esc
+        MapSelect(0)
+        return 0
+    }
+    if !arrows.HasKey(wParam)
+        return
+    stepBy := GetKeyState("Shift") ? 5 : 1
+    MapNudge(arrows[wParam][1] * stepBy, arrows[wParam][2] * stepBy)
+    return 0
 }
-
-#If MapKeysOn()
-Left::MapNudge(-1, 0)
-Right::MapNudge(1, 0)
-Up::MapNudge(0, -1)
-Down::MapNudge(0, 1)
-+Left::MapNudge(-5, 0)
-+Right::MapNudge(5, 0)
-+Up::MapNudge(0, -5)
-+Down::MapNudge(0, 5)
-Esc::MapSelect(0)
-#If
 
 ; ---- Save / undo -----------------------------------------------------
-MapSaveBtn:
-    MapSave()
+; Changes are saved on their own (MapAutoSave); Undo puts back what the
+; positions were when the panel was opened.
+MapAutoSave:
+    if (MapView.open && MapView.dirty)
+        MapSave()
 return
 
 MapUndoBtn:
+    for _, kv in MapView.undo
+        IniWrite, % kv[4], % kv[1], % kv[2], % kv[3]
+    LoadSettings()
     MapLoadItems()
     MapPlaceUnset()
     MapFillList()
     MapView.dirty := false
+    MapSave()
     MapSelect(0)
-    MapStatus("Back to the saved positions.")
+    MapStatus("Back to how it was when you opened the map (saved).")
 return
+
+; What every position is now, so Undo can put it back: [file, section, key, value].
+MapUndoPoint() {
+    MapView.undo := []
+    for _, it in MapView.items
+        for _, f in (it.kind = "pt") ? [it.fx, it.fy] : [it.f] {
+            file := SettingFile(f.sec, f.key)
+            MapView.undo.Push([file, f.sec, f.key, Setting(f.sec, f.key, f.def)])
+        }
+}
 
 ; Writes every line and spot to the settings and uses them at once.
 MapSave() {
@@ -2077,7 +2351,7 @@ MapSave() {
     Gosub, SetGuiClose
     LoadSettings()
     MapView.dirty := false
-    MapStatus("Saved - the bot uses these now.")
+    MapStatus()
 }
 
 ; ---- Drawing ---------------------------------------------------------
@@ -2154,6 +2428,13 @@ MapRender() {
             if (on)
                 MapLabel(hdc, (px + r + 6 + tw > pw) ? px - r - 6 - tw : px + r + 6, py - Round(8 * dpiF), label, "22D3EE", true)
         }
+    }
+
+    ; Where your dot is now (yellow ring), for the "here" buttons.
+    if (MapView.dotX != "") {
+        dx := Round((MapView.dotX - MapView.x0) * MapView.scale), dy := Round((MapView.dotY - MapView.y0) * MapView.scale)
+        if (dx >= 0 && dy >= 0 && dx < pw && dy < ph)
+            MapCircle(hdc, dx, dy, Round(8 * dpiF), "FACC15", "111827", Round(3 * dpiF))
     }
 
     DllCall("SelectObject", "Ptr", hdc, "Ptr", oldF)

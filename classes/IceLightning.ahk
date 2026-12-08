@@ -15,7 +15,8 @@ IceLightning_Install() {
 }
 
 ; summonName: what the summon is called in messages.
-; dropAfterSummon: true = drop to the bottom floor after placing Janus.
+; dropAfterSummon: true = drop to the bottom floor after going to a Sol Janus
+; spot at the end of a lap (spots passed on the way are placed without it).
 ; rows: extra settings, added where the core list has @keys1, @cd1, ...
 ; override: renamed core settings / different defaults.
 IceLightning_Info() {
@@ -77,18 +78,12 @@ IceLightning_Run() {
     Loop {
         ; --- Origin, cast where you stand ---
         CastOriginIfReady()
+        JanusLapStart()                    ; Sol Janus: placed on the way (see Core)
 
         ; --- Walk to the left end, attacking ---
         WalkLeftTo(Map.leftEnd)
         NudgeRightTo(Map.leftNudge)
         Sleep 50
-
-        ; --- Janus #1 (left platform) ---
-        if (Ready.janus) {
-            PlaceJanus(1)
-            StartCooldown("janus")
-            janusSpot2 := true
-        }
 
         ; --- D summons (Elquines, Thunder Sphere) and Snow at the left spot ---
         if (Ready.spear) {
@@ -116,13 +111,6 @@ IceLightning_Run() {
             AttackStep()
         }
 
-        ; --- Janus #2 (middle) ---
-        if (janusSpot2) {
-            PlaceJanus(2)
-            janusSpot2 := false
-            janusSpot3 := true
-        }
-
         ; --- Shower from the upper platform ---
         WalkRightTo(Map.showerSpotX, true, Lim.longWalk)
         if (Ready.shower) {
@@ -140,12 +128,6 @@ IceLightning_Run() {
             HoldKey(K.Right, 800)
         WalkRightTo(Map.rightEnd, true, Lim.walk)
         NudgeLeftTo(Map.rightNudge)
-
-        ; --- Janus #3 (right platform) ---
-        if (janusSpot3) {
-            PlaceJanus(3)
-            janusSpot3 := false
-        }
 
         ; --- Ice Age on the way back ---
         if !FindMe()
@@ -165,6 +147,9 @@ IceLightning_Run() {
 
         ; --- Back to the start of the lap ---
         WalkLeftTo(Map.returnX, true)
+
+        ; --- Sol Janus spots the lap didn't pass ---
+        JanusLapEnd()
     }
 }
 
