@@ -350,6 +350,10 @@ The start and pause keys can be changed on the **General** tab.
 All alarms are off while the bot is stopped or paused. The **Alarm** checkbox turns them off
 completely.
 
+**Alarm volume** (Settings → Advanced → Background checks): 0–100, default 100 (0 = silent).
+Only the alarm sounds change, not the rest of the PC. **Test** next to it plays the rune alarm
+at the number in the box, saved or not; press it again to stop.
+
 | Alarm | Looks for | Where | How often | What happens |
 |---|---|---|---|---|
 | **Rune** | Purple rune marker (`runeMSEA.png`), matched with Advanced → *Rune match looseness* (30); its corners are ignored, since they show the minimap behind it | Minimap | Every 15 s | "Rune Spawned" notification + `alarm.mp3`. Doesn't pause or solve the rune. |
@@ -371,7 +375,7 @@ The "minimap" area is the top-left corner of the game window, 400 × 300 by defa
 | **Cooldowns** | Origin, Sol Janus, pet, random-key gap, EXP items |
 | **Map** | Turn-around points and Edge gap, Drop spot, Top / Bottom floor Y, live dot readout, F9 / F10 / F11 |
 | **Summons** | The 3 Sol Janus spots (X and Y), how close the lap must pass to place one on the way, allowed error, small-step settings |
-| **Advanced** | Key timing, attack while climbing, screen and minimap search area, dot match looseness, alarm timings, safety limits |
+| **Advanced** | Key timing, attack while climbing, screen and minimap search area, dot match looseness, alarm volume (with a Test button) and timings, safety limits |
 
 Hover over any setting in the window for a one-line explanation and which file it's saved
 in: `General.ini` (shared by every class) or the class's own (`Lethe.ini`,

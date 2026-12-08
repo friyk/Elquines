@@ -899,7 +899,7 @@ CheckRune() {
     ; minimap behind the marker, so they don't have to match (*TransBlack).
     if (BotActive() && ImageOnScreen("rune.png", Scr.runeTol " *TransBlack", true)) {
         TrayTip, `t, Rune Spawned
-        SoundPlay, alarm.mp3
+        PlayAlarm("alarm.mp3")
     }
     SetTimer, CheckRune, % -Chk.rune
 }
@@ -914,7 +914,7 @@ CheckVioletta() {
     ; Light-blue marker on the minimap (npcMSEA.png): sound the alarm and,
     ; if Checks > Pause on minimap marker is 1, pause the bot.
     if ImageOnScreen("npc.png", Scr.dotTol, true) {
-        SoundPlay, alarm.mp3
+        PlayAlarm("alarm.mp3")
         if (Chk.npcPause)
             TogglePause("A light-blue marker (npcMSEA.png) appeared on the minimap.")
     }
@@ -925,11 +925,55 @@ CheckVioletta() {
     ; (Advanced > Violetta match looseness).
     if ImageOnScreen("violetta.png", Scr.violettaTol) {
         TrayTip, `t, Violetta alert
-        SoundPlay, violettaalarm.mp3
+        PlayAlarm("violettaalarm.mp3")
         SetTimer, CheckVioletta, % -Chk.violettaRepeat
     } else {
         SetTimer, CheckVioletta, % -Chk.violetta
     }
+}
+
+; Plays an alarm sound (in Assets) at Advanced > Alarm volume (0-100), or
+; at vol if given. Only this sound gets quieter, not the rest of the PC.
+; 0 = silent. A new alarm stops the one still playing.
+PlayAlarm(file, vol := "") {
+    vol := Round(Max(0, Min(100, (vol = "") ? Chk.alarmVol : vol)))
+    AlarmStop()
+    if (vol = 0)
+        return
+    path := A_ScriptDir "\Assets\" file
+    if (Mci("open """ path """ type mpegvideo alias ElqAlarm") != 0) {
+        SoundPlay, %path%               ; couldn't set a volume: play it as is
+        return
+    }
+    Mci("setaudio ElqAlarm volume to " vol * 10)    ; 0-1000
+    Mci("play ElqAlarm")
+}
+AlarmStop() {
+    Mci("close ElqAlarm")
+}
+AlarmPlaying() {
+    VarSetCapacity(mode, 64 * 2, 0)
+    DllCall("winmm\mciSendString", "Str", "status ElqAlarm mode", "Str", mode, "UInt", 64, "Ptr", 0)
+    return (mode = "playing")
+}
+Mci(cmd) {
+    return DllCall("winmm\mciSendString", "Str", cmd, "Ptr", 0, "UInt", 0, "Ptr", 0, "UInt")
+}
+
+; Settings > Advanced > Alarm volume > Test: plays the rune alarm at the
+; volume in the box (saved or not). Press again to stop it.
+AlarmTest(idx, params*) {
+    if AlarmPlaying() {
+        AlarmStop()
+        return
+    }
+    GuiControlGet, v, Set:, % FieldHwnd[idx]
+    if v is not number
+    {
+        MsgBox, 48, Bot settings, Alarm volume should be a number from 0 to 100.
+        return
+    }
+    PlayAlarm("alarm.mp3", v)
 }
 
 ; =====================================================================
@@ -1069,6 +1113,7 @@ FieldTable() {
     Advanced|Screen|DotAreaBottom|Minimap area height|num|300|Scr|dotBottom|Your dot is only looked for this far from the top of the game window. Raise it if your minimap is bigger.
     Advanced||||col
     Advanced|||Background checks|head
+    Advanced|Checks|AlarmVolume|Alarm volume (0-100)|num|100|Chk|alarmVol|How loud the rune / Violetta / marker alarms are: 100 = full, 0 = silent. Only the alarms change, not the rest of the PC. Test plays the rune alarm at the number in the box (press again to stop).
     Advanced|Checks|PopupCheck|Pop-up check|sec|5|Chk|popup|How often to look for Polo / Frito / Especia pop-ups.
     Advanced|Checks|RuneCheck|Rune check|sec|15|Chk|rune|How often to look for a rune on the minimap.
     Advanced|Screen|RuneTolerance|Rune match looseness|num|30|Scr|runeTol|How exact the rune marker match is (0 = exact). Raise it if the rune alarm doesn't go off; lower it if it goes off with no rune.
@@ -1235,6 +1280,11 @@ OpenSettingsGui() {
                 HelpByHwnd[hBtn + 0] := "Click, then press the key you want (5 seconds)."
             else
                 HelpByHwnd[hBtn + 0] := "Fill in where your dot was when you were last in the game."
+        } else if (f.key = "AlarmVolume") {
+            Gui, Set:Add, Button, x%bx% y%ey% w50 h21 hwndhBtn, Test
+            fn := Func("AlarmTest").Bind(i)
+            GuiControl, Set:+g, % hBtn, % fn
+            HelpByHwnd[hBtn + 0] := "Plays the rune alarm at the volume in the box. Press again to stop."
         } else if (f.type = "sec") {
             Gui, Set:Add, Text, x%bx% y%y%, sec
         }
