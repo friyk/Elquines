@@ -832,7 +832,9 @@ CheckPopups() {
 CheckRune() {
     if (!alarmsOn)
         return
-    if (BotActive() && ImageOnScreen("rune.png", Scr.dotTol, true)) {
+    ; rune.png is a purple 5x5 square with black corners: the corners show the
+    ; minimap behind the marker, so they don't have to match (*TransBlack).
+    if (BotActive() && ImageOnScreen("rune.png", Scr.runeTol " *TransBlack", true)) {
         TrayTip, `t, Rune Spawned
         SoundPlay, alarm.mp3
     }
@@ -1002,6 +1004,7 @@ FieldTable() {
     Advanced|||Background checks|head
     Advanced|Checks|PopupCheck|Pop-up check|sec|5|Chk|popup|How often to look for Polo / Frito / Especia pop-ups.
     Advanced|Checks|RuneCheck|Rune check|sec|15|Chk|rune|How often to look for a rune on the minimap.
+    Advanced|Screen|RuneTolerance|Rune match looseness|num|30|Scr|runeTol|How exact the rune marker match is (0 = exact). Raise it if the rune alarm doesn't go off; lower it if it goes off with no rune.
     Advanced|Checks|ViolettaCheck|Violetta check|sec|5|Chk|violetta|How often to look for Violetta.
     Advanced|Checks|ViolettaRepeat|Violetta repeat|sec|15|Chk|violettaRepeat|After a Violetta alert, wait this long before alerting again.
     Advanced|Checks|NpcPause|Pause on minimap marker|num|1|Chk|npcPause|1 = pause the bot when the light-blue marker (npcMSEA.png) shows on the minimap. 0 = only sound the alarm.

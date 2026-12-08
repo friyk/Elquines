@@ -230,8 +230,13 @@ Click **Settings** in the bot window. After changing anything, press **Save & Re
 3. Stand on the **bottom floor** and press **Here** next to **Bottom floor Y**.
 4. Stand at each turn-around point and press **Here**: Left end, Right end, Lap end. The
    edges sit **Edge gap** (20 by default) outside the ends.
-5. Stand at the middle column where it should go down, and press **Here** next to **Drop spot**.
-6. Optional check: in the game, **F10** jumps up once and **F11** drops down once.
+5. Stand at the middle column where it should go down, and press **Here** next to **Drop spot**:
+   each lap walks right from the left end to here, then goes down to the bottom floor. Pick a
+   spot where every floor below can be reached (teleport down, or a normal drop).
+6. **Lap end**: where the bot stops walking back left after the right end. The next lap
+   starts there (Origin if it's ready), then heads left again. Put it about where the lap
+   should turn around, e.g. near the middle of the map.
+7. Optional check: in the game, **F10** jumps up once and **F11** drops down once.
 
 #### Summons tab
 For each of the 3 Sol Janus spots, stand exactly where it should go and press **Here** next
@@ -345,7 +350,7 @@ completely.
 
 | Alarm | Looks for | Where | How often | What happens |
 |---|---|---|---|---|
-| **Rune** | Purple rune marker (`runeMSEA.png`) | Minimap | Every 15 s | "Rune Spawned" notification + `alarm.mp3`. Doesn't pause or solve the rune. |
+| **Rune** | Purple rune marker (`runeMSEA.png`), matched with Advanced → *Rune match looseness* (30); its corners are ignored, since they show the minimap behind it | Minimap | Every 15 s | "Rune Spawned" notification + `alarm.mp3`. Doesn't pause or solve the rune. |
 | **Violetta** | Violetta (`violetta.png`) | **Whole screen** | Every 5 s; every 15 s after an alert | "Violetta alert" notification + `violettaalarm.mp3`. Doesn't pause. |
 | **Light-blue marker** | Light-blue minimap marker (`npcMSEA.png`) | Minimap | Every 5 s | `alarm.mp3`, and pauses the bot (switch off with Advanced → *Pause on minimap marker* = 0) |
 
