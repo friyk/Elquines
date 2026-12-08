@@ -856,7 +856,10 @@ CheckVioletta() {
             TogglePause("A light-blue marker (npcMSEA.png) appeared on the minimap.")
     }
     ; Violetta appears outside the minimap too, so search the whole screen.
-    if ImageOnScreen("violetta.png", Scr.dotTol) {
+    ; violetta.png is a white square in a thin teal ring. The ring is partly
+    ; see-through, so its colour shifts with what's behind it: the match uses
+    ; its own looseness (Advanced > Violetta match looseness).
+    if ImageOnScreen("violetta.png", Scr.violettaTol) {
         TrayTip, `t, Violetta alert
         SoundPlay, violettaalarm.mp3
         SetTimer, CheckVioletta, % -Chk.violettaRepeat
@@ -1007,6 +1010,7 @@ FieldTable() {
     Advanced|Screen|RuneTolerance|Rune match looseness|num|30|Scr|runeTol|How exact the rune marker match is (0 = exact). Raise it if the rune alarm doesn't go off; lower it if it goes off with no rune.
     Advanced|Checks|ViolettaCheck|Violetta check|sec|5|Chk|violetta|How often to look for Violetta.
     Advanced|Checks|ViolettaRepeat|Violetta repeat|sec|15|Chk|violettaRepeat|After a Violetta alert, wait this long before alerting again.
+    Advanced|Screen|ViolettaTolerance|Violetta match looseness|num|30|Scr|violettaTol|How exact the Violetta match is (0 = exact). Raise it if the Violetta alarm doesn't go off; lower it if it goes off with no Violetta.
     Advanced|Checks|NpcPause|Pause on minimap marker|num|1|Chk|npcPause|1 = pause the bot when the light-blue marker (npcMSEA.png) shows on the minimap. 0 = only sound the alarm.
     Advanced|||Safety limits|head
     Advanced|Limits|WalkSteps|Walk steps|num|10|Lim|walk|Max steps when walking a short distance.

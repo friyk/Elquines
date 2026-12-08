@@ -351,7 +351,7 @@ completely.
 | Alarm | Looks for | Where | How often | What happens |
 |---|---|---|---|---|
 | **Rune** | Purple rune marker (`runeMSEA.png`), matched with Advanced → *Rune match looseness* (30); its corners are ignored, since they show the minimap behind it | Minimap | Every 15 s | "Rune Spawned" notification + `alarm.mp3`. Doesn't pause or solve the rune. |
-| **Violetta** | Violetta (`violetta.png`) | **Whole screen** | Every 5 s; every 15 s after an alert | "Violetta alert" notification + `violettaalarm.mp3`. Doesn't pause. |
+| **Violetta** | Violetta (`violetta.png`, a white square in a thin teal ring), matched with Advanced → *Violetta match looseness* (30), since the ring's colour shifts with what's behind it | **Whole screen** | Every 5 s; every 15 s after an alert | "Violetta alert" notification + `violettaalarm.mp3`. Doesn't pause. |
 | **Light-blue marker** | Light-blue minimap marker (`npcMSEA.png`) | Minimap | Every 5 s | `alarm.mp3`, and pauses the bot (switch off with Advanced → *Pause on minimap marker* = 0) |
 
 The "minimap" area is the top-left corner of the game window, 400 × 300 by default
