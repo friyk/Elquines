@@ -765,9 +765,8 @@ FieldTable() {
 
     Map|||Turn-around points (X)|head
     Map|Map|LeftEnd|Left end|posx|43|Map|leftEnd|The bot walks left until your dot reaches this X.
-    Map|Map|LeftNudge|Left edge|posx|23|Map|leftNudge|If your dot goes left of this, the bot steps right a little.
     Map|Map|RightEnd|Right end|posx|150|Map|rightEnd|The bot walks right until your dot reaches this X.
-    Map|Map|RightNudge|Right edge|posx|175|Map|rightNudge|If your dot goes right of this, the bot steps left a little.
+    Map|Map|EdgeGap|Edge gap|num|20|Map|edgeGap|How far past each end the edge is (minimap pixels): left edge = Left end - this, right edge = Right end + this. If your dot goes past an edge, the bot steps back in a little.
     Map|Map|ReturnX|Lap end|posx|109|Map|returnX|Where each lap ends before the next one starts.
     Map|||Spots (X)|head
     Map|Map|ThunderSpotX|Drop spot|posx|77|Map|dropX|Stand at the middle column where the bot should teleport down to the bottom floor each lap, and press Here.
@@ -868,7 +867,7 @@ SettingFile(section, key) {
             . " Keys/ExpBuff3 Keys/DoubleExp"
             . " Cooldowns/Janus Cooldowns/Pet Cooldowns/RandomKeyMin Cooldowns/RandomKeyMax"
             . " Cooldowns/ExpAccu Cooldowns/ExpBuff Cooldowns/DoubleExpShort Cooldowns/DoubleExpLong"
-            . " Map/LeftEnd Map/LeftNudge Map/RightEnd Map/RightNudge Map/ReturnX Map/ThunderSpotX"
+            . " Map/LeftEnd Map/RightEnd Map/EdgeGap Map/ReturnX Map/ThunderSpotX"
             . " Map/TopFloorY Map/BottomFloorY Map/LowerFloorY Map/UpperFloorY"
         Loop, Parse, list, %A_Space%
             shared[A_LoopField] := true
@@ -914,6 +913,9 @@ LoadSettings() {
     ; Climb/drop lines come from Top floor Y and Bottom floor Y (Map tab).
     FloorLines(Map.topY, Map.bottomY, climbLine, dropLine)
     Map.lowerY := climbLine, Map.upperY := dropLine
+
+    ; The edges sit a fixed gap outside the ends (Map tab, Edge gap).
+    Map.leftNudge := Map.leftEnd - Map.edgeGap, Map.rightNudge := Map.rightEnd + Map.edgeGap
 
     bad := ""
     for name, keyName in K
@@ -1430,8 +1432,8 @@ ShowFieldHelp(wParam, lParam, msg, hwnd) {
 ; =====================================================================
 ;  7b. MAP PANEL - your minimap with every map position drawn on it
 ; =====================================================================
-; The Map button opens this panel inside the main window: a picture of the
-; top-left of the game window (your minimap) with a see-through line for
+; The Map button opens this panel inside the main window: a picture of your
+; minimap (found by its light frame, and blown up to fill the panel) with a see-through line for
 ; each map position of the selected class, and a numbered circle for each
 ; Sol Janus spot. The list under the main buttons shows the numbers.
 ;   - Pick a line in the list or click it on the picture. Then drag it,
@@ -1449,23 +1451,126 @@ FindGameWindow() {
     return (LastGameHwnd && WinExist("ahk_id " LastGameHwnd)) ? LastGameHwnd : 0
 }
 
-; Copies a w x h area of the game window (from the search area's corner,
-; in game pixels) off the screen into a new outW x outH bitmap.
-CaptureMinimap(gameHwnd, w, h, outW, outH) {
+; A w x h, 24-bit, top-down bitmap whose pixels can be read at bits.
+MapNewDib(w, h, ByRef bits) {
+    VarSetCapacity(bi, 40, 0)
+    NumPut(40, bi, 0, "UInt"), NumPut(w, bi, 4, "Int"), NumPut(-h, bi, 8, "Int")
+    NumPut(1, bi, 12, "UShort"), NumPut(24, bi, 14, "UShort")
+    bits := 0
+    return DllCall("CreateDIBSection", "Ptr", 0, "Ptr", &bi, "UInt", 0, "Ptr*", bits, "Ptr", 0, "UInt", 0, "Ptr")
+}
+
+; Copies the top-left w x h of the game window off the screen (1:1). The
+; main window steps aside for a moment if it's over that part.
+MapGrabScreen(gameHwnd, w, h, ByRef bits) {
     VarSetCapacity(pt, 8, 0)
     DllCall("ClientToScreen", "Ptr", gameHwnd, "Ptr", &pt)
-    sx := NumGet(pt, 0, "Int") + Scr.left, sy := NumGet(pt, 4, "Int") + Scr.top
+    sx := NumGet(pt, 0, "Int"), sy := NumGet(pt, 4, "Int")
+    WinGetPos, wx, wy, ww, wh, % "ahk_id " MainHwnd
+    inWay := DllCall("IsWindowVisible", "Ptr", MainHwnd)
+        && !(wx >= sx + w || wx + ww <= sx || wy >= sy + h || wy + wh <= sy)
+    if (inWay) {
+        Gui, 1:Hide
+        Sleep 150
+    }
+    hbm := MapNewDib(w, h, bits)
     hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
     hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
-    hbm := DllCall("CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", outW, "Int", outH, "Ptr")
     oldObj := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", hbm, "Ptr")
-    DllCall("SetStretchBltMode", "Ptr", hdcMem, "Int", 3)
-    DllCall("StretchBlt", "Ptr", hdcMem, "Int", 0, "Int", 0, "Int", outW, "Int", outH
-        , "Ptr", hdcScreen, "Int", sx, "Int", sy, "Int", w, "Int", h, "UInt", 0x00CC0020)
+    DllCall("BitBlt", "Ptr", hdcMem, "Int", 0, "Int", 0, "Int", w, "Int", h
+        , "Ptr", hdcScreen, "Int", sx, "Int", sy, "UInt", 0x00CC0020)
     DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldObj)
     DllCall("DeleteDC", "Ptr", hdcMem)
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+    if (inWay)
+        Gui, 1:Show, NA
     return hbm
+}
+
+; The (x, y, w, h) part of bitmap src, stretched to a new outW x outH bitmap.
+MapScaleCopy(src, x, y, w, h, outW, outH) {
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    sdc := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    ddc := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    hbm := DllCall("CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", outW, "Int", outH, "Ptr")
+    oldS := DllCall("SelectObject", "Ptr", sdc, "Ptr", src, "Ptr")
+    oldD := DllCall("SelectObject", "Ptr", ddc, "Ptr", hbm, "Ptr")
+    DllCall("SetStretchBltMode", "Ptr", ddc, "Int", 3)
+    DllCall("StretchBlt", "Ptr", ddc, "Int", 0, "Int", 0, "Int", outW, "Int", outH
+        , "Ptr", sdc, "Int", x, "Int", y, "Int", w, "Int", h, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", sdc, "Ptr", oldS)
+    DllCall("SelectObject", "Ptr", ddc, "Ptr", oldD)
+    DllCall("DeleteDC", "Ptr", sdc)
+    DllCall("DeleteDC", "Ptr", ddc)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+    return hbm
+}
+
+; Finds the minimap's map area in a top-down 24-bit picture: the rounded
+; light (almost white) frame round it. Returns {x, y, w, h}, or "" if
+; there's no such frame. Light lines at least 60 long are collected row by
+; row; a top and a bottom line of about the same span count when light
+; columns join them on both sides. The biggest such box wins.
+MapFindBox(bits, w, h) {
+    SetBatchLines, -1
+    stride := (w * 3 + 3) & ~3
+    VarSetCapacity(pre, w * (h + 1) * 2, 0)     ; per column: light pixels above each row
+    segs := []
+    Loop % h {
+        y := A_Index - 1, row := bits + y * stride, above := y * w * 2, here := above + w * 2
+        runStart := -1, lastLight := -9
+        Loop % w {
+            x := A_Index - 1
+            c := NumGet(row + x * 3, "UInt")
+            b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+            lo := (r < g) ? r : g, lo := (lo < b) ? lo : b
+            hi := (r > g) ? r : g, hi := (hi > b) ? hi : b
+            light := (lo >= 190 && hi - lo <= 45)
+            NumPut(NumGet(pre, above + x * 2, "UShort") + light, pre, here + x * 2, "UShort")
+            if (light) {
+                if (runStart < 0)
+                    runStart := x
+                lastLight := x
+            } else if (runStart >= 0 && x - lastLight > 2) {
+                if (lastLight - runStart >= 59)
+                    segs.Push([runStart, lastLight, y])
+                runStart := -1
+            }
+        }
+        if (runStart >= 0 && lastLight - runStart >= 59)
+            segs.Push([runStart, lastLight, y])
+    }
+    best := "", bestA := 0, n := segs.Length()
+    Loop % n {
+        i := A_Index, S := segs[i]
+        Loop % n - i {
+            T := segs[i + A_Index]
+            if (T[3] - S[3] < 40 || Abs(T[1] - S[1]) > 8 || Abs(T[2] - S[2]) > 8)
+                continue
+            x1 := Min(S[1], T[1]), x2 := Max(S[2], T[2])
+            if ((x2 - x1) * (T[3] - S[3]) <= bestA)
+                continue
+            ; the sides, leaving out the rounded corners
+            lx := MapLightColumn(pre, w, x1 - 8, x1 + 3, S[3] + 8, T[3] - 8)
+            rx := MapLightColumn(pre, w, x2 - 3, x2 + 8, S[3] + 8, T[3] - 8)
+            if (lx >= 0 && rx > lx)
+                best := {x: lx, y: S[3], w: rx - lx + 1, h: T[3] - S[3] + 1}, bestA := (x2 - x1) * (T[3] - S[3])
+        }
+    }
+    return best
+}
+
+; The column between xa and xb that's light for most of rows y1..y2, or -1.
+MapLightColumn(ByRef pre, w, xa, xb, y1, y2) {
+    found := -1, most := Floor((y2 - y1) * 0.85)
+    x := Max(0, xa)
+    while (x <= Min(w - 1, xb)) {
+        cnt := NumGet(pre, (y2 * w + x) * 2, "UShort") - NumGet(pre, (y1 * w + x) * 2, "UShort")
+        if (cnt >= most)
+            found := x, most := cnt
+        x++
+    }
+    return found
 }
 
 FindField(sec, key) {
@@ -1481,10 +1586,10 @@ MapPanelBuild() {
     global MapList, MapPic, MapStatus, MapHint
     ids := []
     Gui, 1:Font, s9 Norm c374151, Segoe UI
-    Gui, 1:Add, ListView, xm y+14 w230 r15 -Multi NoSortHdr AltSubmit Hidden gMapListPick vMapList hwndh
+    Gui, 1:Add, ListView, xm y+14 w250 r15 -Multi NoSortHdr AltSubmit Hidden gMapListPick vMapList hwndh
         , Position|Value
     ids.Push(h)
-    LV_ModifyCol(1, 132), LV_ModifyCol(2, 92)
+    LV_ModifyCol(1, 128), LV_ModifyCol(2, 116)
     Gui, 1:Font, s10 Bold c111827, Segoe UI
     Gui, 1:Add, Text, x270 ym w300 Hidden hwndh, Map
     ids.Push(h)
@@ -1527,12 +1632,24 @@ return
 MapPanelOpen() {
     Gui, 1:+OwnDialogs
     MapLoadItems()
-    MapFitPicture()
-    MapPlaceUnset()
-    MapCapture(FindGameWindow())
+    WinGetPos, wx, wy,,, % "ahk_id " MainHwnd
+    MapView.home := [wx, wy]
+    MapGrab(FindGameWindow())
+    for _, h in MapView.ids
+        GuiControl, 1:Show, % h
+    MapFillList()
+    MapView.open := true, MapView.sel := 0, MapView.dirty := false
+    GuiControl, 1:, MapBtn, << Map
+    MapLayout()
+    Hotkey, F12, MapShotBtn, On UseErrorLevel
+    MapRender()
+    MapStatus(MapShotNote())
+}
 
-    ; Size the picture, then put the status line and buttons under it.
-    ; (The window works in DPI-scaled units, the picture in real pixels.)
+; Sizes the picture, puts the status line and buttons under it, and fits
+; the window round it. (The window works in DPI-scaled units, the picture
+; in real pixels.)
+MapLayout() {
     dpiF := A_ScreenDPI / 96
     pwG := Round(MapView.pw / dpiF), phG := Round(MapView.ph / dpiF)
     textW := Max(pwG, 540)
@@ -1545,19 +1662,17 @@ MapPanelOpen() {
     for i, h in MapView.ids
         if (i >= 6)                         ; the button row (after the status line)
             GuiControl, 1:Move, % h, % "y" (i = 6 ? rowY + 5 : rowY)
-    for _, h in MapView.ids
-        GuiControl, 1:Show, % h
-    MapFillList()
-
-    WinGetPos, wx, wy,,, % "ahk_id " MainHwnd
-    MapView.home := [wx, wy]
-    MapView.open := true, MapView.sel := 0, MapView.dirty := false
-    GuiControl, 1:, MapBtn, << Map
     Gui, 1:Show, NA AutoSize
     MapKeepOnScreen()
-    Hotkey, F12, MapShotBtn, On UseErrorLevel
-    MapRender()
-    MapStatus(MapView.shot ? "" : "Couldn't see MapleStory. Open it (Windowed or Borderless), then press New picture.")
+}
+
+; What the status line says about the picture just taken.
+MapShotNote() {
+    if (!MapView.shot)
+        return "Couldn't see MapleStory. Open it (Windowed or Borderless), then press New picture."
+    if !IsObject(MapView.box)
+        return "Couldn't find the minimap's frame: showing the area round your positions."
+    return "Minimap found (" MapView.box.w " x " MapView.box.h "). Pick a line or press 1 / 2 / 3."
 }
 
 MapPanelClose() {
@@ -1594,15 +1709,13 @@ MapKeepOnScreen() {
 ; One item per X / floor setting on the Map tab (core and class spots),
 ; then one per Sol Janus spot.
 MapLoadItems() {
-    items := [], extraColors := ["C084FC", "F472B6", "FB923C", "A3E635", "E879F9"], nExtra := 0, nX := 0
+    items := [], extraColors := ["C084FC", "F472B6", "FB923C", "A3E635", "E879F9"], nExtra := 0
     for _, f in SettingsFields() {
         if (f.tab != "Map" || (f.type != "posx" && f.type != "posy"))
             continue
         fk := f.key
         if (fk = "LeftEnd" || fk = "RightEnd")
             color := "34D399"
-        else if (fk = "LeftNudge" || fk = "RightNudge")
-            color := "F87171"
         else if (fk = "ReturnX")
             color := "FBBF24"
         else if (fk = "ThunderSpotX")
@@ -1613,8 +1726,8 @@ MapLoadItems() {
             color := extraColors[Mod(nExtra++, extraColors.Length()) + 1]
         v := Setting(f.sec, f.key, f.def) + 0
         it := {kind: (f.type = "posx") ? "x" : "y", f: f, name: RegExReplace(f.label, " Y$"), color: color, value: v}
-        if (it.kind = "x")
-            it.lrow := Mod(nX++, 4)          ; label row, so labels don't sit on each other
+        if (fk = "LeftEnd" || fk = "RightEnd")
+            it.edge := (fk = "LeftEnd") ? -1 : 1     ; its edge moves with it, Edge gap further out
         else
             it.unset := (v <= 0)
         items.Push(it)
@@ -1630,26 +1743,80 @@ MapLoadItems() {
     MapView.items := items
 }
 
-; The picture covers your positions (and where you stand) plus a margin,
-; within the minimap area (Advanced tab), as big as fits (up to 2x).
-MapFitPicture() {
-    x0 := Scr.left, y0 := Scr.top
-    areaW := Min(Scr.right, Scr.dotRight) - x0, areaH := Min(Scr.bottom, Scr.dotBottom) - y0
-    maxX := 0, maxY := 0
+; New picture: grabs the top-left of the game window, finds the minimap's
+; map area in it, and crops the picture to that (or, if there's no frame
+; to find, to the area round your positions).
+MapGrab(gameHwnd) {
+    if (MapView.shot)
+        DllCall("DeleteObject", "Ptr", MapView.shot), MapView.shot := 0
+    MapView.box := ""
+    areaW := Min(Scr.right, Scr.dotRight), areaH := Min(Scr.bottom, Scr.dotBottom)
+    raw := 0
+    if (gameHwnd) {
+        VarSetCapacity(rc, 16, 0)
+        DllCall("GetClientRect", "Ptr", gameHwnd, "Ptr", &rc)
+        cliW := NumGet(rc, 8, "Int"), cliH := NumGet(rc, 12, "Int")
+        if (cliW >= 40 && cliH >= 30) {
+            ; at least 640 x 520, so a big minimap still fits
+            grabW := Min(cliW, Max(areaW, 640)), grabH := Min(cliH, Max(areaH, 520))
+            raw := MapGrabScreen(gameHwnd, grabW, grabH, bits)
+            if (raw)
+                MapView.box := MapFindBox(bits, grabW, grabH)
+            areaW := Min(areaW, grabW), areaH := Min(areaH, grabH)
+            if IsObject(MapView.box)
+                areaW := grabW, areaH := grabH
+        }
+    }
+    MapFitPicture(areaW, areaH)
+    MapPlaceUnset()
+    if (raw) {
+        MapView.shot := MapScaleCopy(raw, MapView.x0, MapView.y0, MapView.cw, MapView.ch, MapView.pw, MapView.ph)
+        DllCall("DeleteObject", "Ptr", raw)
+    }
+}
+
+; Which part of the game window the picture shows (x0, y0, cw, ch) and
+; how much it's blown up (scale): the minimap's map area if it was found,
+; stretched to take in any position outside it; then as big as fits in
+; the panel and on the screen, up to 4x.
+MapFitPicture(areaW, areaH) {
+    minX := 99999, minY := 99999, maxX := -1, maxY := -1
     for _, it in MapView.items {
-        if (it.kind = "x")
-            maxX := Max(maxX, it.value)
-        else if (it.kind = "y" && !it.unset)
-            maxY := Max(maxY, it.value)
-        else if (it.kind = "pt")
-            maxX := Max(maxX, it.vx), maxY := Max(maxY, it.vy)
+        if (it.kind = "x") {
+            e := it.edge ? it.value + it.edge * Map.edgeGap : it.value
+            minX := Min(minX, it.value, e), maxX := Max(maxX, it.value, e)
+        } else if (it.kind = "y" && !it.unset) {
+            minY := Min(minY, it.value), maxY := Max(maxY, it.value)
+        } else if (it.kind = "pt") {
+            minX := Min(minX, it.vx), maxX := Max(maxX, it.vx)
+            if (!it.yZero)
+                minY := Min(minY, it.vy), maxY := Max(maxY, it.vy)
+        }
     }
     if (lastDotX != "")
-        maxX := Max(maxX, lastDotX), maxY := Max(maxY, lastDotY)
-    cw := Max(40, Min(areaW, Max(200, maxX - x0 + 60)))
-    ch := Max(30, Min(areaH, Max(120, maxY - y0 + 50)))
-    scale := Min(2, 640 / cw, 480 / ch)
-    MapView.x0 := x0, MapView.y0 := y0, MapView.cw := cw, MapView.ch := ch, MapView.scale := scale
+        minX := Min(minX, lastDotX), maxX := Max(maxX, lastDotX), minY := Min(minY, lastDotY), maxY := Max(maxY, lastDotY)
+    box := MapView.box
+    if IsObject(box) {
+        x1 := box.x - 3, y1 := box.y - 3, x2 := box.x + box.w + 3, y2 := box.y + box.h + 3
+        if (maxX >= 0)
+            x1 := Min(x1, minX - 6), x2 := Max(x2, maxX + 7)
+        if (maxY >= 0)
+            y1 := Min(y1, minY - 6), y2 := Max(y2, maxY + 7)
+    } else {                                  ; no frame found: the whole minimap search area
+        x1 := Scr.left, y1 := Scr.top, x2 := areaW, y2 := areaH
+        if (maxX >= 0)
+            x2 := Max(x2, maxX + 7)
+        if (maxY >= 0)
+            y2 := Max(y2, maxY + 7)
+    }
+    x1 := Max(0, x1), y1 := Max(0, y1), x2 := Min(areaW, x2), y2 := Min(areaH, y2)
+    cw := Max(40, x2 - x1), ch := Max(30, y2 - y1)
+    dpiF := A_ScreenDPI / 96
+    SysGet, wa, MonitorWorkArea
+    fitW := Max(200, Min(Round(640 * dpiF), waRight - waLeft - Round(440 * dpiF)))
+    fitH := Max(150, Min(Round(480 * dpiF), waBottom - waTop - Round(260 * dpiF)))
+    scale := Min(4, fitW / cw, fitH / ch)
+    MapView.x0 := x1, MapView.y0 := y1, MapView.cw := cw, MapView.ch := ch, MapView.scale := scale
     MapView.pw := Round(cw * scale), MapView.ph := Round(ch * scale)
 }
 
@@ -1668,28 +1835,8 @@ MapPlaceUnset() {
             it.vy := (topY != "") ? topY : y0 + 10
 }
 
-; New picture of the minimap. The main window steps aside for a moment if
-; it's over that part of the screen.
-MapCapture(gameHwnd) {
-    if (MapView.shot)
-        DllCall("DeleteObject", "Ptr", MapView.shot), MapView.shot := 0
-    if (!gameHwnd)
-        return
-    VarSetCapacity(pt, 8, 0)
-    DllCall("ClientToScreen", "Ptr", gameHwnd, "Ptr", &pt)
-    rx := NumGet(pt, 0, "Int") + MapView.x0, ry := NumGet(pt, 4, "Int") + MapView.y0
-    WinGetPos, wx, wy, ww, wh, % "ahk_id " MainHwnd
-    inWay := DllCall("IsWindowVisible", "Ptr", MainHwnd)
-        && !(wx >= rx + MapView.cw || wx + ww <= rx || wy >= ry + MapView.ch || wy + wh <= ry)
-    if (inWay) {
-        Gui, 1:Hide
-        Sleep 150
-    }
-    MapView.shot := CaptureMinimap(gameHwnd, MapView.cw, MapView.ch, MapView.pw, MapView.ph)
-    if (inWay)
-        Gui, 1:Show, NA
-}
-
+; New picture (F12): the minimap may have changed size (another map), so
+; the picture is fitted again.
 MapShotBtn:
     if (!MapView.open)
         return
@@ -1697,9 +1844,10 @@ MapShotBtn:
     gameHwnd := FindGameWindow()
     if (!gameHwnd && !WinActive("ahk_id " MainHwnd))
         gameHwnd := WinExist("A")
-    MapCapture(gameHwnd)
+    MapGrab(gameHwnd)
+    MapLayout()
     MapRender()
-    MapStatus(MapView.shot ? "New picture taken." : "Couldn't see MapleStory. Open it (Windowed or Borderless), then press New picture.")
+    MapStatus(MapShotNote())
 return
 
 ; ---- The list --------------------------------------------------------
@@ -1711,9 +1859,14 @@ MapFillList() {
         LV_Add("", it.name, MapValueText(it))
 }
 
+; Where an end line's edge is: Edge gap outside it.
+MapEdgeX(it) {
+    return it.value + it.edge * Map.edgeGap
+}
+
 MapValueText(it) {
     if (it.kind = "x")
-        return "X " it.value
+        return "X " it.value (it.edge ? " (edge " MapEdgeX(it) ")" : "")
     if (it.kind = "y")
         return it.unset ? "not set" : "Y " it.value
     return "X " it.vx ", " (it.yZero ? "top" : "Y " it.vy)
@@ -1754,7 +1907,7 @@ MapStatus(msg := "") {
     if (msg = "" && MapView.sel) {
         it := MapView.items[MapView.sel]
         if (it.kind = "x")
-            msg := it.name ": X " it.value ". Drag it, click its spot, or Left / Right."
+            msg := it.name ": X " it.value (it.edge ? ", edge X " MapEdgeX(it) : "") ". Drag it, click its spot, or Left / Right."
         else if (it.kind = "y")
             msg := it.name ": " MapValueText(it) ". Drag it, click its spot, or Up / Down."
         else
@@ -1965,6 +2118,10 @@ MapRender() {
         MapText(hdc, 10, ph // 2 - 8, "No picture yet - open MapleStory, then press New picture.", "9CA3AF", "")
     }
 
+    ; Line labels go along the top, each in the first row where it doesn't
+    ; cover another label (left to right).
+    MapLabelRows(hdc, pw, dpiF)
+
     ; The picked item is drawn last, so it's on top.
     order := []
     for i in MapView.items
@@ -1979,9 +2136,13 @@ MapRender() {
         label := " " it.name (it.unset ? " (not set)" : "") " "
         tw := MapTextWidth(hdc, label)
         if (it.kind = "x") {
+            if (it.edge) {               ; its edge: a thin red line, shaded up to the end line
+                ex := Round((MapEdgeX(it) - MapView.x0) * MapView.scale)
+                MapBlend(hdc, sdc, Min(ex, px), 0, Abs(px - ex), ph, "F87171", on ? 60 : 35)
+                MapBlend(hdc, sdc, ex - lw // 2, 0, Max(1, lw // 2 + 1), ph, "F87171", on ? 230 : 150)
+            }
             MapBlend(hdc, sdc, px - (on ? lw : 0) // 2, 0, on ? lw + 1 : lw, ph, it.color, on ? 255 : 150)
-            lx := (px + 4 + tw > pw) ? px - 4 - tw : px + 4
-            MapLabel(hdc, lx, 3 + it.lrow * Round(17 * dpiF), label, it.color, on)
+            MapLabel(hdc, it.lx, 3 + it.lrow * Round(17 * dpiF), label, it.color, on)
         } else if (it.kind = "y") {
             MapBlend(hdc, sdc, 0, py - (on ? lw : 0) // 2, pw, on ? lw + 1 : lw, it.color, on ? 255 : (it.unset ? 90 : 150))
             MapLabel(hdc, pw - tw - 4, (py > 20 * dpiF) ? py - Round(18 * dpiF) : py + 4, label, it.color, on)
@@ -2004,6 +2165,40 @@ MapRender() {
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
     GuiControl, 1:, MapPic, % "HBITMAP:" hbm     ; the picture control owns it from here
     MapView.lastBitmap := hbm
+}
+
+; Picks a label row (it.lrow) and x (it.lx) for every vertical line.
+MapLabelRows(hdc, pw, dpiF) {
+    order := []
+    for i, it in MapView.items {
+        if (it.kind != "x")
+            continue
+        MapItemPx(it, px, py)
+        it.px := Round(px)
+        k := order.Length() + 1
+        while (k > 1 && MapView.items[order[k - 1]].px > it.px)
+            k--
+        order.InsertAt(k, i)
+    }
+    rows := []
+    for _, i in order {
+        it := MapView.items[i]
+        tw := MapTextWidth(hdc, " " it.name " ")
+        it.lx := (it.px + 4 + tw > pw) ? it.px - 4 - tw : it.px + 4
+        r := 1
+        Loop {
+            if !rows.HasKey(r)
+                rows[r] := []
+            free := true
+            for _, sp in rows[r]
+                if (it.lx < sp[2] + 4 && it.lx + tw > sp[1] - 4)
+                    free := false
+            if (free)
+                break
+            r++
+        }
+        rows[r].Push([it.lx, it.lx + tw]), it.lrow := r - 1
+    }
 }
 
 ; "RRGGBB" text to the BGR number Windows drawing wants. (The text must be

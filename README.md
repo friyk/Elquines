@@ -185,11 +185,15 @@ Not in the repo:
 ### Map panel (easiest)
 
 Click **Map >>** in the main window. The window widens to show the Map panel: a picture of
-your minimap taken from the game (up to 2× bigger), with every position drawn on it, and a
-list of the values on the left.
+your minimap taken from the game, with every position drawn on it, and a list of the values
+on the left. The panel finds the minimap's map area by its light rounded frame, whatever size
+it is on this map, and blows it up to fill the panel. If it can't find the frame (e.g. a game
+window covers it), it shows the whole minimap search area (Advanced tab) instead.
 
-- **Coloured vertical lines**: left end, left edge, right end, right edge, lap end, drop spot,
-  and the class's own skill spots.
+- **Coloured vertical lines**: left end, right end, lap end, drop spot, and the class's own
+  skill spots. Each end has its **edge** with it: a thin red line with shading, **Edge gap**
+  (20 by default) further out. If your dot goes past an edge, the bot steps back in a little.
+  The edge moves with its end; change the gap on the Settings Map tab.
 - **Blue horizontal lines**: top floor and bottom floor.
 - **Numbered circles**: Sol Janus 1, 2 and 3.
 
@@ -203,7 +207,8 @@ list), then click where that Sol Janus should go. You can drag it or use the arr
 Press **Save** and the bot uses the new positions straight away, no reload needed. **Undo
 changes** goes back to the last save. Closing the panel (**<< Map**) with unsaved changes asks
 whether to save them. To retake the picture (e.g. after moving the camera or your character),
-press **F12** or **New picture**. MapleStory must be open in Windowed or Borderless mode with
+or after changing maps, press **F12** or **New picture**: it finds the minimap again and
+refits the picture. MapleStory must be open in Windowed or Borderless mode with
 the minimap visible.
 
 ### Settings window
@@ -215,8 +220,8 @@ Click **Settings** in the bot window. After changing anything, press **Save & Re
    - "Not found": in the game, put your mouse on your yellow minimap dot and press **F9**.
 2. Stand on the **top floor**, come back, and press **Here** next to **Top floor Y**.
 3. Stand on the **bottom floor** and press **Here** next to **Bottom floor Y**.
-4. Stand at each turn-around point and press **Here**: Left end, Left edge, Right end,
-   Right edge, Lap end.
+4. Stand at each turn-around point and press **Here**: Left end, Right end, Lap end. The
+   edges sit **Edge gap** (20 by default) outside the ends.
 5. Stand at the middle column where it should go down, and press **Here** next to **Drop spot**.
 6. Optional check: in the game, **F10** jumps up once and **F11** drops down once.
 
@@ -343,7 +348,7 @@ The "minimap" area is the top-left corner of the game window, 400 × 300 by defa
 | **Keys** | Movement keys, Teleport, Impel, Origin, Sol Janus, pet, random key, close pop-ups, EXP items |
 | **Skills** | Summons (start keys), waits before start and before R, extra skills (name, key, cooldown) |
 | **Cooldowns** | Origin, Sol Janus, pet, random-key gap, EXP items |
-| **Map** | Turn-around points, Drop spot, Top / Bottom floor Y, live dot readout, F9 / F10 / F11 |
+| **Map** | Turn-around points and Edge gap, Drop spot, Top / Bottom floor Y, live dot readout, F9 / F10 / F11 |
 | **Summons** | The 3 Sol Janus spots (X and Y), allowed error, small-step settings |
 | **Advanced** | Key timing, attack while climbing, screen and minimap search area, dot match looseness, alarm timings, safety limits |
 
