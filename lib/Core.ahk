@@ -226,8 +226,13 @@ TogglePause(reason := "") {
         TrayTip, Bot resumed, % "Press " HK.pause " to pause."
         GuiControl, 1:, PauseBtn, % "Pause   " HK.pause
         SetStatus(botRunning ? "Running" : "Stopped")
-        if (botRunning)             ; start keys again, after the same wait as at start
+        if (botRunning) {
+            ; Resume from the window's button leaves this window in front:
+            ; the bot's keys would land here, not in the game.
+            GameToFront()
+            ; start keys again, after the same wait as at start
             SetTimer, ResumeStartKeys, % -Max(1, Tm.startKeyDelay)
+        }
     }
 }
 
@@ -250,15 +255,54 @@ StartBot() {
     if (botRunning) {
         if (botPaused)
             TogglePause()
+        else
+            GameToFront()
         return
     }
     botPaused := false, botRunning := true
-    ; Keys go to the window in front: make that the game, not this window.
-    if (gameHwnd := FindGameWindow())
-        WinActivate, ahk_id %gameHwnd%
+    GameToFront()
     SetStatus("Running")
     GuiControl, 1:, PauseBtn, % "Pause   " HK.pause
+    ; The lap runs in a thread of its own. If it ran here, inside the Start
+    ; button's (or F7's) thread, pressing Start / F7 again couldn't get
+    ; through while it runs, so they couldn't resume a pause.
+    SetTimer, BotMain, -1
+}
 
+; Keys go to the window in front: make that the game, not this window. And
+; keep this window off the minimap, or the bot can't see your dot under it.
+GameToFront() {
+    if !(gameHwnd := FindGameWindow())
+        return
+    WinActivate, ahk_id %gameHwnd%
+    WinWaitActive, ahk_id %gameHwnd%,, 1
+    MainOffMinimap(gameHwnd)
+}
+
+; Moves the main window (with the Map panel, if it's open) out of the part
+; of the game window where the dot is searched for: below it if it fits,
+; otherwise to its right.
+MainOffMinimap(gameHwnd) {
+    ; the search area is in client pixels (CoordMode Pixel, Client)
+    VarSetCapacity(pt, 8, 0)
+    DllCall("ClientToScreen", "Ptr", gameHwnd, "Ptr", &pt)
+    gx := NumGet(pt, 0, "Int"), gy := NumGet(pt, 4, "Int")
+    ax := gx + Scr.left, ay := gy + Scr.top
+    ar := gx + Min(Scr.right, Scr.dotRight), ab := gy + Min(Scr.bottom, Scr.dotBottom)
+    WinGetPos, wx, wy, ww, wh, % "ahk_id " MainHwnd
+    if (wx = "" || wx >= ar || wx + ww <= ax || wy >= ab || wy + wh <= ay)
+        return
+    SysGet, wa, MonitorWorkArea
+    if (ab + 8 + wh <= waBottom)
+        WinMove, % "ahk_id " MainHwnd,, %wx%, % ab + 8
+    else if (ar + 8 + ww <= waRight)
+        WinMove, % "ahk_id " MainHwnd,, % ar + 8, %wy%
+    else
+        WinMove, % "ahk_id " MainHwnd,, %wx%, % Max(waTop, waBottom - wh)
+}
+
+; The start sequence and the class's lap (see StartBot).
+BotMain() {
     ; Give the game a moment after you press Start (Skills > Wait before start).
     Sleep % Tm.startDelay
     if (exps) {
@@ -856,9 +900,10 @@ CheckVioletta() {
             TogglePause("A light-blue marker (npcMSEA.png) appeared on the minimap.")
     }
     ; Violetta appears outside the minimap too, so search the whole screen.
-    ; violetta.png is a white square in a thin teal ring. The ring is partly
-    ; see-through, so its colour shifts with what's behind it: the match uses
-    ; its own looseness (Advanced > Violetta match looseness).
+    ; violetta.png is one of the white bullet points on the teal panel of the
+    ; lie detector pop-up. The panel is shaded, so the ring round the bullet
+    ; is the middle of its shades, and the match has its own looseness
+    ; (Advanced > Violetta match looseness).
     if ImageOnScreen("violetta.png", Scr.violettaTol) {
         TrayTip, `t, Violetta alert
         SoundPlay, violettaalarm.mp3

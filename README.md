@@ -322,8 +322,10 @@ it drops back to the bottom floor.
 |---|---|
 | **Class** dropdown | Switch class. The app restarts with that class's settings (stops the bot if running). |
 | **Keyboard** dropdown | Which keyboard the bot types with (1–10) |
-| **F7** / Start | Start the bot. It brings MapleStory to the front first. While running, Start only resumes a pause. |
+| **F7** / Start | Start the bot. It brings MapleStory to the front first. While running, Start resumes a pause. |
 | **F8** / Pause | Pause or resume (the start keys, e.g. R, are pressed again after resuming) |
+
+Starting or resuming always brings MapleStory to the front, since the bot's keys go to the window in front. If the Elquines window (with the Map panel open, say) is over the minimap, it moves out of the way, so the bot can see your dot.
 | Settings | Open the Settings window for the current class |
 | Map >> / << Map | Open or close the Map panel: move the map positions on a picture of your minimap |
 | Reload | Restart the app (stops the bot) |
@@ -351,7 +353,7 @@ completely.
 | Alarm | Looks for | Where | How often | What happens |
 |---|---|---|---|---|
 | **Rune** | Purple rune marker (`runeMSEA.png`), matched with Advanced → *Rune match looseness* (30); its corners are ignored, since they show the minimap behind it | Minimap | Every 15 s | "Rune Spawned" notification + `alarm.mp3`. Doesn't pause or solve the rune. |
-| **Violetta** | Violetta (`violetta.png`, a white square in a thin teal ring), matched with Advanced → *Violetta match looseness* (30), since the ring's colour shifts with what's behind it | **Whole screen** | Every 5 s; every 15 s after an alert | "Violetta alert" notification + `violettaalarm.mp3`. Doesn't pause. |
+| **Violetta** | The lie detector ("find Violetta") pop-up: `violetta.png` is one of the white bullet points on its teal panel. The panel is shaded, so the ring's colour is the middle of the shades, matched with Advanced → *Violetta match looseness* (30) | **Whole screen** | Every 5 s; every 15 s after an alert | "Violetta alert" notification + `violettaalarm.mp3`. Doesn't pause. |
 | **Light-blue marker** | Light-blue minimap marker (`npcMSEA.png`) | Minimap | Every 5 s | `alarm.mp3`, and pauses the bot (switch off with Advanced → *Pause on minimap marker* = 0) |
 
 The "minimap" area is the top-left corner of the game window, 400 × 300 by default
@@ -457,6 +459,7 @@ Everything else (window, Settings, map, floors, alarms...) works for it automati
 | F10 / F11 don't move you | Check Up / Down / Teleport keys, or set Advanced → *Quick tap hold* to 30–50. |
 | Hotkeys do nothing while the game is focused | Run `Elquines.ahk` / `Elquines.exe` **as administrator**. Elquines shows a notice at start when it isn't. |
 | F7 / F8 stopped working after using the Map panel (v2.5 / v2.6) | Fixed in v2.7: update with `git pull` |
+| Start / Resume left the character standing still, until Reload (v2.9 and older) | Fixed in v2.10: update with `git pull` |
 | "failed to load" / "check failed" at start | Run `setup\Unblocker.ps1` (as admin), and check `Assets/Lib` is next to the script. |
 | Changes don't take effect | Press **Save & Reload**. The dot box shows "(not saved yet)" if you forgot. |
 | Bot pauses by itself | The light-blue minimap marker alarm. The notification says why; set *Pause on minimap marker* to 0 to only sound the alarm. |
