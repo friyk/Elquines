@@ -459,7 +459,7 @@ Everything else (window, Settings, map, floors, alarms...) works for it automati
 | F10 / F11 don't move you | Check Up / Down / Teleport keys, or set Advanced → *Quick tap hold* to 30–50. |
 | Hotkeys do nothing while the game is focused | Run `Elquines.ahk` / `Elquines.exe` **as administrator**. Elquines shows a notice at start when it isn't. |
 | F7 / F8 stopped working after using the Map panel (v2.5 / v2.6) | Fixed in v2.7: update with `git pull` |
-| Start / Resume left the character standing still, until Reload (v2.9 and older) | Fixed in v2.10: update with `git pull` |
+| With the Map panel open, the bot ran (alarms worked) but the character did nothing, until Reload (v2.10 and older) | Fixed in v2.11: update with `git pull` |
 | "failed to load" / "check failed" at start | Run `setup\Unblocker.ps1` (as admin), and check `Assets/Lib` is next to the script. |
 | Changes don't take effect | Press **Save & Reload**. The dot box shows "(not saved yet)" if you forgot. |
 | Bot pauses by itself | The light-blue minimap marker alarm. The notification says why; set *Pause on minimap marker* to 0 to only sound the alarm. |

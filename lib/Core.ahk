@@ -2508,10 +2508,12 @@ MapLabelRows(hdc, pw, dpiF) {
             continue
         MapItemPx(it, px, py)
         it.px := Round(px)
-        k := order.Length() + 1
-        while (k > 1 && MapView.items[order[k - 1]].px > it.px)
-            k--
-        order.InsertAt(k, i)
+        ; (not "k": that's K, the bot's keys - names here ignore case, and
+        ; the globals are seen inside every function)
+        at := order.Length() + 1
+        while (at > 1 && MapView.items[order[at - 1]].px > it.px)
+            at--
+        order.InsertAt(at, i)
     }
     rows := []
     for _, i in order {
